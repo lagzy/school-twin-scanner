@@ -1,0 +1,315 @@
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { displaySeededName, resolveLang, translate, type MessageKey } from '../src/i18n';
+import { de } from '../src/i18n/de';
+import { en } from '../src/i18n/en';
+import { areaRows } from '../src/lib/areaTree';
+import {
+  addArea,
+  addMeasurement,
+  addPhoto,
+  DataError,
+  deleteAllData,
+  deleteArea,
+  deletePhoto,
+  deleteSession,
+  endSession,
+  getActiveAreaId,
+  getActiveSession,
+  getArea,
+  listAreas,
+  listLayers,
+  listMeasurements,
+  listPhotos,
+  nextSessionDefaults,
+  photoCountsByArea,
+  setActiveAreaId,
+  startSession,
+  updateArea,
+  updateSession,
+} from '../src/lib/db';
+import { slugify, uniqueSlug } from '../src/lib/ids';
+import { extForMime, readImageSize, sniffMime } from '../src/lib/image';
+import { overallProgress, recommendNext, statusCounts } from '../src/lib/recommend';
+import { seedAreas, seedLayers } from '../src/lib/seed';
+import { APP_VERSION, AREA_STATUSES, type Area } from '../src/lib/types';
+import { AREA_ID_RE, isSafeEntryPath, isValidSessionName } from '../src/lib/validation';
+import { DEVICE_SAMPLE, fakeJpeg, fakePng, randomBytes, resetDb } from './helpers';
+
+describe('names and paths', () => {
+  it('accepts only session names the archive file name allows', () => {
+    expect(isValidSessionName('School_Scan_Day_001')).toBe(true);
+    expect(isValidSessionName('day-2')).toBe(true);
+    expect(isValidSessionName('')).toBe(false);
+    expect(isValidSessionName('Day 1')).toBe(false);
+    expect(isValidSessionName('a/b')).toBe(false);
+    expect(isValidSessionName('x'.repeat(81))).toBe(false);
+  });
+
+  it('refuses entry paths that could leave the archive root', () => {
+    for (const ok of ['a/b.jpg', 'School_Scan_Day_001/manifest.json', 'dir/']) {
+      expect(isSafeEntryPath(ok), ok).toBe(true);
+    }
+    for (const bad of ['', '/abs', '../x', 'a/../b', 'C:/x', 'c:\\x', 'a\\b', 'a//b', './a']) {
+      expect(isSafeEntryPath(bad), bad).toBe(false);
+    }
+  });
+
+  it('builds area ids that match the contract pattern', () => {
+    expect(slugify('Room 204')).toBe('room-204');
+    expect(slugify('  Turnhalle (Süd) ')).toBe('turnhalle-sued');
+    expect(slugify('Große Aula')).toBe('grosse-aula');
+    expect(slugify('***')).toBe('area');
+    expect(uniqueSlug('Roof', new Set(['roof', 'roof-2']))).toBe('roof-3');
+    for (const name of ['Room 204', 'Ünïcode — test', 'a'.repeat(200), '9']) {
+      expect(slugify(name)).toMatch(AREA_ID_RE);
+    }
+  });
+});
+
+describe('image headers', () => {
+  it('reads stored pixel dimensions from JPEG and PNG headers', () => {
+    expect(readImageSize(fakeJpeg(4032, 3024, 100, 1))).toEqual({ width: 4032, height: 3024 });
+    expect(readImageSize(fakePng(800, 600))).toEqual({ width: 800, height: 600 });
+  });
+
+  it('returns null instead of guessing for unknown data', () => {
+    expect(readImageSize(randomBytes(500, 4))).toBeNull();
+    expect(readImageSize(new Uint8Array([0xff, 0xd8, 0xff]))).toBeNull();
+  });
+
+  it('prefers magic bytes over the declared type', () => {
+    expect(sniffMime(fakePng(1, 1), 'image/jpeg')).toBe('image/png');
+    expect(sniffMime(fakeJpeg(1, 1, 0, 1), '')).toBe('image/jpeg');
+    expect(sniffMime(randomBytes(20, 1), 'image/heic')).toBe('image/heic');
+    expect(sniffMime(randomBytes(20, 1), '')).toBe('application/octet-stream');
+    expect(extForMime('image/jpeg')).toBe('jpg');
+    expect(extForMime('image/heic')).toBe('heic');
+  });
+});
+
+describe('areas', () => {
+  beforeEach(resetDb);
+
+  it('seeds the contract tree', async () => {
+    const areas = await listAreas();
+    const names = (parent: string) => areaRows(areas).filter((r) => r.area.parentId === parent).map((r) => r.area.name);
+    expect(names('school')).toEqual(['Exterior', 'Interior']);
+    expect(names('exterior')).toEqual([
+      'Main Building',
+      'Secondary Building',
+      'Playground',
+      'Parking',
+      'Outdoor Areas',
+      'Roof',
+    ]);
+    expect(names('interior')).toEqual([
+      'Ground Floor',
+      'First Floor',
+      'Second Floor',
+      'Classrooms',
+      'Hallways',
+      'Staircases',
+    ]);
+    for (const a of areas) {
+      expect(a.id).toMatch(AREA_ID_RE);
+      expect(a.status).toBe('not_started');
+      expect(a.custom).toBe(false);
+    }
+    expect((await getArea('main-building'))!.domain).toBe('exterior');
+    expect((await getArea('classrooms'))!.domain).toBe('interior');
+    expect((await listLayers()).map((l) => l.id)).toEqual(['site', 'ground-floor', 'first-floor', 'second-floor']);
+  });
+
+  it('adds custom areas below a parent with a unique id and the parent domain', async () => {
+    const a = await addArea({ name: 'Room 204', parentId: 'second-floor', kind: 'room' });
+    const b = await addArea({ name: 'Room 204', parentId: 'first-floor', kind: 'room' });
+    expect(a).toMatchObject({ id: 'room-204', domain: 'interior', custom: true, parentId: 'second-floor' });
+    expect(b.id).toBe('room-204-2');
+    const rows = areaRows(await listAreas());
+    expect(rows.find((r) => r.area.id === 'room-204')!.depth).toBe(3);
+  });
+
+  it('deletes only unused custom areas', async () => {
+    const session = await startSession();
+    const room = await addArea({ name: 'Lab', parentId: 'interior', kind: 'room' });
+    const photo = await addPhoto({
+      sessionId: session.id,
+      areaId: room.id,
+      bytes: randomBytes(50, 1),
+      declaredMime: 'image/jpeg',
+      mode: 'live',
+      sample: DEVICE_SAMPLE,
+      capturedAt: '2026-12-17T13:00:00.000Z',
+    });
+    await expect(deleteArea('roof')).rejects.toMatchObject({ code: 'area_protected' });
+    await expect(deleteArea(room.id)).rejects.toMatchObject({ code: 'area_in_use' });
+    await deletePhoto(photo.id);
+    await deleteArea(room.id);
+    expect(await getArea(room.id)).toBeUndefined();
+  });
+
+  it('moves an area to scanning with its first photo but leaves pipeline states alone', async () => {
+    const session = await startSession();
+    await updateArea('roof', { status: 'stage1_draft_ready' });
+    const base = { sessionId: session.id, declaredMime: 'image/jpeg', mode: 'live' as const, sample: DEVICE_SAMPLE };
+    await addPhoto({ ...base, areaId: 'parking', bytes: randomBytes(50, 1), capturedAt: '2026-12-17T13:00:00.000Z' });
+    await addPhoto({ ...base, areaId: 'roof', bytes: randomBytes(50, 2), capturedAt: '2026-12-17T13:01:00.000Z' });
+    expect((await getArea('parking'))!.status).toBe('scanning');
+    expect((await getArea('roof'))!.status).toBe('stage1_draft_ready');
+    expect(await photoCountsByArea()).toEqual({ parking: 1, roof: 1 });
+  });
+});
+
+describe('sessions', () => {
+  beforeEach(resetDb);
+
+  it('numbers sessions and allows one running session at a time', async () => {
+    expect(await nextSessionDefaults()).toEqual({ dayNumber: 1, name: 'School_Scan_Day_001' });
+    const first = await startSession();
+    expect(first.name).toBe('School_Scan_Day_001');
+    expect(first.endedAt).toBeNull();
+    await expect(startSession()).rejects.toMatchObject({ code: 'session_active' });
+    await endSession(first.id);
+    expect(await getActiveSession()).toBeNull();
+    const second = await startSession();
+    expect(second).toMatchObject({ name: 'School_Scan_Day_002', dayNumber: 2 });
+  });
+
+  it('forgets the chosen area when a session ends', async () => {
+    const session = await startSession();
+    await setActiveAreaId('roof');
+    expect(await getActiveAreaId()).toBe('roof');
+    await endSession(session.id);
+    expect(await getActiveAreaId()).toBeNull();
+  });
+
+  it('validates edited names', async () => {
+    const s = await startSession();
+    await expect(updateSession(s.id, { name: 'has space' })).rejects.toBeInstanceOf(DataError);
+    await endSession(s.id);
+    const other = await startSession('Roof_only');
+    await expect(updateSession(other.id, { name: s.name })).rejects.toMatchObject({ code: 'name_taken' });
+    expect((await updateSession(other.id, { name: 'Roof-only_2' })).name).toBe('Roof-only_2');
+  });
+
+  it('deleting a session removes its photos and detaches measurements', async () => {
+    const s = await startSession();
+    const photo = await addPhoto({
+      sessionId: s.id,
+      areaId: 'roof',
+      bytes: randomBytes(50, 1),
+      declaredMime: 'image/jpeg',
+      mode: 'live',
+      sample: DEVICE_SAMPLE,
+      capturedAt: '2026-12-17T13:00:00.000Z',
+    });
+    await addMeasurement({
+      sessionId: s.id,
+      areaId: 'roof',
+      objectLabel: 'chimney',
+      quantity: 'height',
+      value: 1.2,
+      unit: 'm',
+      notes: '',
+      photoId: photo.id,
+    });
+    await deleteSession(s.id);
+    expect(await listPhotos()).toHaveLength(0);
+    expect(await listMeasurements()).toMatchObject([{ sessionId: null, photoId: null, value: 1.2 }]);
+  });
+
+  it('delete all leaves a freshly seeded database', async () => {
+    const s = await startSession();
+    await addArea({ name: 'Lab', parentId: 'interior', kind: 'room' });
+    await endSession(s.id);
+    await deleteAllData();
+    expect(await listAreas()).toHaveLength(15);
+    expect(await getActiveSession()).toBeNull();
+    expect(await nextSessionDefaults()).toEqual({ dayNumber: 1, name: 'School_Scan_Day_001' });
+  });
+});
+
+describe('what to photograph next', () => {
+  const area = (id: string, status: Area['status'], parentId = 'exterior'): Area => ({
+    id,
+    name: id,
+    domain: 'exterior',
+    kind: 'custom',
+    parentId,
+    status,
+    custom: true,
+    notes: '',
+    map: null,
+  });
+
+  it('orders by urgency, then started areas before untouched ones, and skips what the pipeline owns', () => {
+    const areas = [
+      area('school', 'not_started', ''),
+      area('exterior', 'not_started', 'school'),
+      area('a-done', 'complete'),
+      area('b-draft', 'stage1_draft_ready'),
+      area('c-scanning-many', 'scanning'),
+      area('d-scanning-few', 'scanning'),
+      area('e-empty', 'not_started'),
+      area('f-flagged', 'needs_scanning'),
+      area('g-fix', 'needs_corrections'),
+    ];
+    const next = recommendNext(areas, { 'c-scanning-many': 40, 'd-scanning-few': 3, 'f-flagged': 12 });
+    expect(next).toEqual([
+      { areaId: 'f-flagged', reason: 'needs_scanning', photoCount: 12 },
+      { areaId: 'g-fix', reason: 'needs_corrections', photoCount: 0 },
+      { areaId: 'd-scanning-few', reason: 'few_photos', photoCount: 3 },
+      { areaId: 'e-empty', reason: 'no_photos', photoCount: 0 },
+    ]);
+    expect(recommendNext(areas, {}, 1)).toHaveLength(1);
+  });
+
+  it('summarises statuses without the structural nodes', () => {
+    const areas = [area('school', 'not_started', ''), area('x', 'complete'), area('y', 'not_started')];
+    const counts = statusCounts(areas);
+    expect(Object.keys(counts)).toEqual([...AREA_STATUSES]);
+    expect(counts.complete).toBe(1);
+    expect(counts.not_started).toBe(1);
+    expect(overallProgress(areas)).toBeCloseTo(0.5, 6);
+    expect(overallProgress([])).toBe(0);
+  });
+});
+
+describe('versions', () => {
+  it('reports the package version in archives', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+    expect(APP_VERSION).toBe(pkg.version);
+  });
+});
+
+describe('texts', () => {
+  it('names every built-in area and layer in English exactly as seeded, so they can be translated', () => {
+    for (const area of seedAreas()) {
+      expect(en[`area.${area.id}` as MessageKey], area.id).toBe(area.name);
+      expect(displaySeededName('de', 'area', area)).toBe(de[`area.${area.id}` as MessageKey]);
+    }
+    for (const layer of seedLayers()) {
+      expect(en[`layer.${layer.id}` as MessageKey], layer.id).toBe(layer.name);
+    }
+    expect(displaySeededName('de', 'area', { id: 'roof', name: 'Roof', custom: false })).toBe('Dach');
+    // A renamed built-in area and a user-created one are shown as typed.
+    expect(displaySeededName('de', 'area', { id: 'roof', name: 'Flat roof', custom: false })).toBe('Flat roof');
+    expect(displaySeededName('de', 'area', { id: 'roof', name: 'Roof', custom: true })).toBe('Roof');
+  });
+
+  it('uses the same placeholders in German as in English', () => {
+    const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+    for (const key of Object.keys(en) as MessageKey[]) {
+      expect(placeholders(de[key]), key).toEqual(placeholders(en[key]));
+    }
+  });
+
+  it('fills in parameters and falls back to English for other languages', () => {
+    expect(translate('en', 'common.photoCount', { n: 3 })).toBe('3 photos');
+    expect(translate('de', 'common.photoCount', { n: 3 })).toBe('3 Fotos');
+    expect(resolveLang('auto', 'de-CH')).toBe('de');
+    expect(resolveLang('auto', 'fr-CH')).toBe('en');
+    expect(resolveLang('en', 'de-CH')).toBe('en');
+  });
+});
