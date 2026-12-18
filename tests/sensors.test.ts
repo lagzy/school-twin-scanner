@@ -90,6 +90,15 @@ describe('orientation mapping', () => {
     expect(out.status).toBe('ok');
   });
 
+  it('ignores a compass angle when iOS reports negative accuracy (not usable)', () => {
+    const out = mapOrientationOutcome({
+      kind: 'reading',
+      reading: reading({ alpha: 3, beta: 80, gamma: 0, webkitCompassHeading: 212.4, webkitCompassAccuracy: -1 }),
+    });
+    expect(out.heading).toBeNull();
+    expect(out.tilt).toEqual({ alpha: 3, beta: 80, gamma: 0, source: 'device' });
+  });
+
   it('does not derive a heading from a relative alpha', () => {
     const out = mapOrientationOutcome({ kind: 'reading', reading: reading({ alpha: 90, beta: 90, gamma: 0 }) });
     expect(out.heading).toBeNull();

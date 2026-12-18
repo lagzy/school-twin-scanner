@@ -133,8 +133,9 @@ export function mapOrientationOutcome(o: OrientationOutcome): {
 
   let heading: Heading | null = null;
   const compass = finiteOrNull(r.webkitCompassHeading);
-  if (compass !== null && compass >= 0) {
-    const accuracy = finiteOrNull(r.webkitCompassAccuracy);
+  const accuracy = finiteOrNull(r.webkitCompassAccuracy);
+  // Apple: a negative webkitCompassAccuracy means "not calibrated, not usable".
+  if (compass !== null && compass >= 0 && (accuracy === null || accuracy >= 0)) {
     heading = {
       degrees: compass % 360,
       accuracyDeg: accuracy !== null && accuracy >= 0 ? accuracy : null,

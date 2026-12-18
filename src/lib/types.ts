@@ -343,7 +343,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   lang: 'auto',
-  partSizeMb: 0,
+  partSizeMb: 100,
   imageExport: 'original',
   sensorsEnabled: false,
 };
