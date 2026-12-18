@@ -11,20 +11,22 @@ import { displaySeededName, resolveLang, translate, type Lang, type NamedRecord,
 import { getSettings, saveSettings, subscribe } from '../lib/db';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/types';
 
-/**
- * Runs an IndexedDB query and runs it again whenever the database reports a change.
- * `undefined` until the first result is in.
- */
-export function useLive<T>(query: () => Promise<T>, deps: DependencyList = []): T | undefined {
-  const [value, setValue] = useState<T>();
+function useLiveState<T>(
+  query: () => Promise<T>,
+  deps: DependencyList,
+): { value: T | undefined; error: unknown } {
+  const [state, setState] = useState<{ value?: T; error?: unknown }>({});
   useEffect(() => {
     let alive = true;
     const run = (): void => {
       query().then(
         (v) => {
-          if (alive) setValue(v);
+          if (alive) setState({ value: v });
         },
-        (e: unknown) => console.error('query failed', e),
+        (e: unknown) => {
+          console.error('query failed', e);
+          if (alive) setState({ error: e });
+        },
       );
     };
     run();
@@ -35,7 +37,15 @@ export function useLive<T>(query: () => Promise<T>, deps: DependencyList = []): 
     };
     // The caller lists what the query depends on.
   }, deps);
-  return value;
+  return { value: state.value, error: state.error };
+}
+
+/**
+ * Runs an IndexedDB query and runs it again whenever the database reports a change.
+ * `undefined` until the first result is in.
+ */
+export function useLive<T>(query: () => Promise<T>, deps: DependencyList = []): T | undefined {
+  return useLiveState(query, deps).value;
 }
 
 /** Object URL for a Blob, revoked when the Blob changes or the component goes away. */
@@ -90,7 +100,7 @@ function applyTheme(theme: Settings['theme']): void {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const loaded = useLive(getSettings);
+  const { value: loaded, error: loadError } = useLiveState(getSettings, []);
   // Every database write re-runs the query; keep one object while the values are the same.
   const signature = loaded ? JSON.stringify(loaded) : '';
   const stored = useMemo<Settings | undefined>(() => (signature ? JSON.parse(signature) : undefined), [signature]);
@@ -137,6 +147,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [settings, lang]);
 
   // Nothing is drawn before the settings are known, so the language never flips on screen.
-  if (!stored) return null;
+  if (!stored) {
+    if (loadError) {
+      const errorLang = resolveLang(DEFAULT_SETTINGS.lang, navigator.language ?? 'en');
+      return (
+        <div className="app">
+          <main className="content">
+            <section className="card" data-testid="db-error">
+              <h1>{translate(errorLang, 'app.name')}</h1>
+              <p>{translate(errorLang, 'err.dbOpen')}</p>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => window.location.reload()}
+                data-testid="db-error-reload"
+              >
+                {translate(errorLang, 'common.reload')}
+              </button>
+            </section>
+          </main>
+        </div>
+      );
+    }
+    return null;
+  }
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

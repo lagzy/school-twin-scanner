@@ -122,10 +122,25 @@ export async function validateScanZip(zip: ZipFile): Promise<ValidatedScanArchiv
       throw new ArchiveError('unknown_area', `Measurement ${m.id} refers to the unknown area "${m.areaId}".`, m.areaId);
     }
   }
-  const indexed = new Set(manifest.photoIndex.map((e) => e.id));
+  const indexById = new Map(manifest.photoIndex.map((e) => [e.id, e]));
   for (const p of photos) {
-    if (!indexed.has(p.id)) {
+    const entry = indexById.get(p.id);
+    if (!entry) {
       throw new ArchiveError('invalid_record', `Photo ${p.id} is missing from the manifest photoIndex.`, p.id);
+    }
+    if (p.sessionId !== manifest.session.id) {
+      throw new ArchiveError(
+        'invalid_record',
+        `Photo ${p.id} belongs to session "${p.sessionId}", not to this archive's session "${manifest.session.id}".`,
+        p.id,
+      );
+    }
+    if (p.bytes !== entry.bytes || p.sha256 !== entry.sha256) {
+      throw new ArchiveError(
+        'invalid_record',
+        `Photo ${p.id} in ${manifest.files.photos} does not match its photoIndex entry (bytes or sha256).`,
+        p.id,
+      );
     }
   }
 
@@ -297,13 +312,17 @@ export async function importScanZip(zip: ZipFile, opts: ImportOptions = {}): Pro
       const blob = bytesToBlob(bytes, meta.mime);
       const exists = (await db.getKey('photos', meta.id)) !== undefined;
       const thumb = !exists && opts.makeThumb ? await opts.makeThumb(blob) : null;
-      const inserted = !exists && (await insertImportedPhoto(stored satisfies StoredPhoto, blob, thumb));
+      const record: StoredPhoto = {
+        ...stored,
+        ...(manifest.imageExport.mode === 'resized' ? { sourceImageExport: 'resized' as const } : {}),
+      };
+      const inserted = !exists && (await insertImportedPhoto(record, blob, thumb));
       if (inserted) result.added.photos++;
       else result.duplicates.photos++;
     } else if (index.path.startsWith(CORRECTION_PHOTO_DIR)) {
       const split = index.id.lastIndexOf('_');
       const n = Number(index.id.slice(split + 1));
-      if (split <= 0 || !Number.isInteger(n)) {
+      if (split <= 0 || !Number.isInteger(n) || n < 1) {
         throw new ArchiveError('invalid_record', `Correction photo id "${index.id}" is malformed.`, index.id);
       }
       const mime = mimeForPath(index.path);
@@ -315,6 +334,7 @@ export async function importScanZip(zip: ZipFile, opts: ImportOptions = {}): Pro
         bytes: index.bytes,
         sha256: index.sha256,
         blob: bytesToBlob(bytes, mime),
+        ...(manifest.imageExport.mode === 'resized' ? { sourceImageExport: 'resized' as const } : {}),
       });
       if (inserted) result.added.correctionPhotos++;
       else result.duplicates.correctionPhotos++;

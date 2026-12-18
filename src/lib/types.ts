@@ -1,14 +1,14 @@
 /**
- * Record shapes of the scan archive and progress pack formats (docs/SCAN_FORMAT.md, v1.0.0),
+ * Record shapes of the scan archive and progress pack formats (docs/SCAN_FORMAT.md, v1.1.0),
  * plus the few records that exist only inside the app (settings, map layers, models).
  */
 
 export const SCAN_FORMAT = 'school-twin-scan';
 export const PROGRESS_FORMAT = 'school-twin-progress';
-export const FORMAT_VERSION = '1.0.0';
+export const FORMAT_VERSION = '1.1.0';
 export const FORMAT_MAJOR = 1;
 export const APP_NAME = 'school-twin-scanner';
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.3.0';
 
 export const RESIZE_LONG_EDGE_PX = 2560;
 export const RESIZE_JPEG_QUALITY = 0.85;
@@ -109,12 +109,16 @@ export interface Gps {
 
 export const HEADING_REFERENCES = ['magnetic', 'true', 'unknown'] as const;
 export type HeadingReference = (typeof HEADING_REFERENCES)[number];
+export const HEADING_AXES = ['camera', 'device_top'] as const;
+export type HeadingAxis = (typeof HEADING_AXES)[number];
 
 export interface Heading {
   degrees: number;
   accuracyDeg: number | null;
   reference: HeadingReference;
   source: ValueSource;
+  /** Which direction the angle refers to. Optional in 1.0 archives. */
+  axis?: HeadingAxis;
 }
 
 export interface Tilt {
@@ -122,6 +126,8 @@ export interface Tilt {
   beta: number | null;
   gamma: number | null;
   source: ValueSource;
+  /** Screen orientation angle at capture (0, 90, 180, 270). Optional in 1.0 archives. */
+  screenAngle?: number | null;
 }
 
 export const SENSOR_STATUSES = [
@@ -164,8 +170,12 @@ export interface PhotoMeta extends SensorSample {
   tags: string[];
 }
 
-/** Photo record as kept in IndexedDB; `path` is derived from the area at export time. */
-export type StoredPhoto = Omit<PhotoMeta, 'path'>;
+/**
+ * Photo record as kept in IndexedDB; `path` is derived from the area at export time.
+ * `sourceImageExport` marks bytes imported from a resized archive so a later export
+ * never declares them as original.
+ */
+export type StoredPhoto = Omit<PhotoMeta, 'path'> & { sourceImageExport?: ImageExportMode };
 
 export const QUANTITIES = [
   'height',
@@ -221,6 +231,8 @@ export interface CorrectionPhoto {
   bytes: number;
   sha256: string;
   blob: Blob;
+  /** Local-only: bytes came from a resized archive. */
+  sourceImageExport?: ImageExportMode;
 }
 
 export type ImageExportMode = 'original' | 'resized';

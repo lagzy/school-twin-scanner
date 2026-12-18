@@ -15,6 +15,7 @@ export const en = {
   'common.delete': 'Delete',
   'common.notes': 'Notes',
   'common.photoCount': '{n} photos',
+  'common.reload': 'Reload',
   'common.save': 'Save',
   'common.saved': 'Saved',
 
@@ -43,9 +44,11 @@ export const en = {
   // Names of the built-in areas and layers; must equal the seeded names in src/lib/seed.ts.
   'area.school': 'School',
   'area.exterior': 'Exterior',
-  'area.main-building': 'Main Building',
-  'area.secondary-building': 'Secondary Building',
-  'area.playground': 'Playground',
+  'area.turnhalle': 'Turnhalle',
+  'area.arena-school': 'Schulhaus Arena',
+  'area.widmermatte-school': 'Schulhaus Widmermatte',
+  'area.arena-hall': 'Gemeindesaal Arena',
+  'area.playground': 'Pausenplatz',
   'area.parking': 'Parking',
   'area.outdoor-areas': 'Outdoor Areas',
   'area.roof': 'Roof',
@@ -124,6 +127,7 @@ export const en = {
   'scan.endHint': 'An ended session can still be viewed and exported.',
   'scan.ended': 'Ended',
   'scan.export': 'Export this session',
+  'scan.importFailed': '{failed} of {total} files could not be read. The rest were stored.',
   'scan.library': 'From library',
   'scan.libraryHint': 'Several files, no sensor data',
   'scan.live': 'Live camera',
@@ -161,6 +165,7 @@ export const en = {
   'sensor.waiting': 'Waiting for signal…',
 
   'cam.fallback': 'You can use "Phone camera" instead.',
+  'cam.notReady': 'The camera is not delivering a live image. Wait a moment and try again.',
   'cam.saving': 'saving {n}',
   'cam.shutter': 'Take photo',
   'cam.taken': '{n} taken',
@@ -306,6 +311,8 @@ export const en = {
   'export.download': 'Save file',
   'export.exportedAt': 'Export time {date}',
   'export.keepHint': 'The photos stay in the app after exporting.',
+  'export.largePartWarning':
+    'One part would hold more than 200 MB of image data. Choose a smaller maximum size per file or resized images to avoid running out of memory on the phone.',
   'export.noSessions': 'There is no session to export yet.',
   'export.note': 'Note',
   'export.originalHint': 'Files exactly as captured.',
@@ -378,7 +385,7 @@ export const en = {
   'settings.theme.system': 'System',
   'settings.theme.light': 'Light',
   'settings.theme.dark': 'Dark',
-  'settings.updateHint': 'Updates are installed the next time the app is closed completely and opened again.',
+  'settings.updateHint': 'An update becomes active after the app has been closed completely and opened twice.',
 
   'err.area_in_use': 'The area is still in use. Remove its photos, measurements, corrections and sub-areas first.',
   'err.area_protected': 'Built-in areas cannot be deleted.',
@@ -390,6 +397,7 @@ export const en = {
   'err.too_large': 'The export is too large for one ZIP file. Choose a maximum size per file.',
   'err.invalid_state': 'This is not possible right now.',
   'err.corrupt': 'Stored image data is damaged and cannot be exported.',
+  'err.dbOpen': 'The local database could not be opened. Reload the app to try again.',
 
   'archive.not_zip': 'The file is not a readable ZIP archive.',
   'archive.unsupported_zip': 'This kind of ZIP file is not supported (ZIP64 or encrypted).',

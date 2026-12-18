@@ -131,14 +131,14 @@ def make_glb() -> bytes:
 def make_progress_pack(correction_id: str, glb: bytes) -> bytes:
     progress = {
         "format": "school-twin-progress",
-        "formatVersion": "1.0.0",
+        "formatVersion": "1.1.0",
         "generatedAt": "2026-12-18T09:00:00.000Z",
         "areas": [
             {
-                "id": "main-building", "name": "Main Building", "domain": "exterior",
+                "id": "arena-school", "name": "Schulhaus Arena", "domain": "exterior",
                 "kind": "building", "parentId": "exterior", "status": "stage1_draft_ready",
                 "photoCount": 2,
-                "stage1": {"model": "models/main-building.stage1.glb", "updatedAt": "2026-12-18T08:00:00.000Z"},
+                "stage1": {"model": "models/arena-school.stage1.glb", "updatedAt": "2026-12-18T08:00:00.000Z"},
                 "stage2": {"model": None, "preview": None, "updatedAt": None},
                 "notes": "Roof photos missing.",
             }
@@ -152,7 +152,7 @@ def make_progress_pack(correction_id: str, glb: bytes) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("progress.json", json.dumps(progress, indent=2))
-        z.writestr(zipfile.ZipInfo("models/main-building.stage1.glb"), glb, zipfile.ZIP_STORED)
+        z.writestr(zipfile.ZipInfo("models/arena-school.stage1.glb"), glb, zipfile.ZIP_STORED)
     return buf.getvalue()
 
 
@@ -277,7 +277,7 @@ def scan_and_export(browser, url: str, photos: list[bytes], reference: bytes) ->
 
     expect(tid(page, "capture-library")).to_be_disabled()
     tid(page, "active-area").click()
-    tid(page, "active-area-opt-main-building").click()
+    tid(page, "active-area-opt-arena-school").click()
     expect(tid(page, "capture-library")).to_be_enabled()
     check(True, "capture is locked until an area is chosen")
 
@@ -295,7 +295,7 @@ def scan_and_export(browser, url: str, photos: list[bytes], reference: bytes) ->
     tid(page, "tab-more").click()
     tid(page, "more-measurements").click()
     tid(page, "m-add").click()
-    expect(tid(page, "m-area")).to_contain_text("Main Building")
+    expect(tid(page, "m-area")).to_contain_text("Schulhaus Arena")
     tid(page, "m-object").fill("door")
     tid(page, "m-quantity").select_option("height")
     tid(page, "m-value").fill("198")
@@ -368,8 +368,8 @@ def scan_and_export(browser, url: str, photos: list[bytes], reference: bytes) ->
     after = float(rect.get_attribute("x"))
     check(after > before, f"map rectangle moved on the grid by dragging ({before} -> {after})")
     tid(page, "map-edit").click()
-    tid(page, "map-area-main-building").click()
-    expect(page.locator("h1")).to_have_text("Main Building")
+    tid(page, "map-area-arena-school").click()
+    expect(page.locator("h1")).to_have_text("Schulhaus Arena")
     check(True, "legend lists nine statuses; tapping a map area opens it")
 
     print("5. export")
@@ -559,8 +559,8 @@ def live_camera_and_sensors(browser, url: str, photo: bytes) -> None:
           "sensor timing: at_shutter for live, before_capture for native")
     expected_gps = {"lat": 10.0, "lon": 20.0, "altitudeM": None, "accuracyM": 7, "altitudeAccuracyM": None, "source": "device"}
     check(live["gps"] == expected_gps and native["gps"] == expected_gps, f"both photos carry the device position {live['gps']}")
-    check(live["tilt"] == {"alpha": 31, "beta": 80, "gamma": 2, "source": "device"}, f"live photo carries the orientation at the shutter {live['tilt']}")
-    check(native["tilt"] == {"alpha": 32, "beta": 80, "gamma": 2, "source": "device"}, f"native photo carries the orientation at the button press {native['tilt']}")
+    check(live["tilt"] == {"alpha": 31, "beta": 80, "gamma": 2, "source": "device", "screenAngle": 0}, f"live photo carries the orientation at the shutter {live['tilt']}")
+    check(native["tilt"] == {"alpha": 32, "beta": 80, "gamma": 2, "source": "device", "screenAngle": 0}, f"native photo carries the orientation at the button press {native['tilt']}")
     check(live["sensorStatus"] == {"gps": "ok", "orientation": "ok"}, "sensor status ok / ok")
     check(live["heading"] is None or live["heading"]["source"] == "device", f"heading is device-measured or absent, never invented: {live['heading']}")
     check(live["width"] and live["height"] and live["bytes"] > 0, f"live photo: {live['width']} x {live['height']}, {live['bytes']} bytes, {live['mime']}")
@@ -603,8 +603,8 @@ def verify_archive(path: Path, photos: list[bytes], reference: bytes) -> str:
                          "metadata/measurements.json", "corrections/corrections.json"):
             check(root + required in names, f"contains {required}")
         manifest = json.loads(z.read(root + "manifest.json"))
-        check(manifest["format"] == "school-twin-scan" and manifest["formatVersion"] == "1.0.0", "manifest format and version")
-        check(manifest["counts"] == {"areas": 15, "photos": 2, "measurements": 1, "corrections": 1},
+        check(manifest["format"] == "school-twin-scan" and manifest["formatVersion"] == "1.1.0", "manifest format and version")
+        check(manifest["counts"] == {"areas": 17, "photos": 2, "measurements": 1, "corrections": 1},
               f"manifest counts {manifest['counts']}")
         check(manifest["part"] == {"index": 1, "total": 1}, "single part")
         check(manifest["session"]["name"] == SESSION and manifest["session"]["endedAt"] is not None, "session name and end time")
@@ -614,7 +614,7 @@ def verify_archive(path: Path, photos: list[bytes], reference: bytes) -> str:
         records = json.loads(z.read(root + "metadata/photos.json"))
         measurements = json.loads(z.read(root + "metadata/measurements.json"))
         corrections = json.loads(z.read(root + "corrections/corrections.json"))
-        check((len(areas), len(records), len(measurements), len(corrections)) == (15, 2, 1, 1), "record counts equal the manifest")
+        check((len(areas), len(records), len(measurements), len(corrections)) == (17, 2, 1, 1), "record counts equal the manifest")
 
         expected = {hashlib.sha256(p).hexdigest() for p in photos}
         check({r["sha256"] for r in records} == expected, "photo checksums equal the SHA-256 of the files that were picked")
@@ -625,7 +625,7 @@ def verify_archive(path: Path, photos: list[bytes], reference: bytes) -> str:
             check(r["capture"] == {"mode": "library", "sensorTiming": "none"}, "  capture mode library, no sensor timing")
             check(r["gps"] is None and r["heading"] is None and r["tilt"] is None, "  sensor values are null")
             check(r["sensorStatus"] == {"gps": "not_requested", "orientation": "not_requested"}, "  sensor status not_requested")
-            check(r["areaId"] == "main-building" and r["path"].startswith("exterior/main-building/"), "  filed under exterior/main-building")
+            check(r["areaId"] == "arena-school" and r["path"].startswith("exterior/arena-school/"), "  filed under exterior/arena-school")
             check((r["width"], r["height"]) in ((640, 480), (480, 640)), "  pixel size read from the file")
         check(len(manifest["photoIndex"]) == 3, "photoIndex lists 2 photos and 1 correction photo")
         correction = corrections[0]
@@ -638,7 +638,7 @@ def verify_archive(path: Path, photos: list[bytes], reference: bytes) -> str:
         check(m["sessionId"] == manifest["session"]["id"], "measurement belongs to the session")
         check(z.getinfo(root + "manifest.json").compress_type == zipfile.ZIP_DEFLATED, "JSON is deflated")
         scanning = [a["id"] for a in areas if a["status"] == "scanning"]
-        check(scanning == ["main-building"], "area status scanning travels in areas.json")
+        check(scanning == ["arena-school"], "area status scanning travels in areas.json")
         return correction["id"]
 
 
@@ -694,7 +694,7 @@ def import_into_fresh_context(browser, url: str, archive: Path, correction_id: s
           "buffer": make_progress_pack(correction_id, glb)}]
     )
     expect(tid(page, "import-ok").first).to_contain_text("Stored: 1 models")
-    page.goto(url + "#/areas/main-building")
+    page.goto(url + "#/areas/arena-school")
     expect(tid(page, "area-status")).to_have_value("stage1_draft_ready")
     expect(page.locator(".quote")).to_have_text("Roof photos missing.")
     page.goto(url + f"#/corrections/{correction_id}")
@@ -704,7 +704,7 @@ def import_into_fresh_context(browser, url: str, archive: Path, correction_id: s
     expect(tid(page, "total-photos")).to_have_text("2")
     check(True, "progress pack set the area status, pipeline note and correction result; photos untouched")
 
-    page.goto(url + "#/viewer/main-building")
+    page.goto(url + "#/viewer/arena-school")
     expect(tid(page, "viewer-stage")).to_have_attribute("data-state", "ready")
     expect(tid(page, "viewer-canvas")).to_be_visible()
     expect(tid(page, "viewer-stats")).to_contain_text("12 triangles")

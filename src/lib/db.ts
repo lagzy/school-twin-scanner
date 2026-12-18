@@ -56,30 +56,46 @@ export type TwinDb = IDBPDatabase<TwinSchema>;
 let dbPromise: Promise<TwinDb> | null = null;
 
 export function getDb(): Promise<TwinDb> {
-  dbPromise ??= openDB<TwinSchema>(DB_NAME, DB_VERSION, {
-    upgrade(db, _oldVersion, _newVersion, tx) {
-      db.createObjectStore('areas', { keyPath: 'id' });
-      db.createObjectStore('sessions', { keyPath: 'id' });
-      const photos = db.createObjectStore('photos', { keyPath: 'id' });
-      photos.createIndex('sessionId', 'sessionId');
-      photos.createIndex('areaId', 'areaId');
-      db.createObjectStore('photoBlobs');
-      db.createObjectStore('thumbs');
-      const measurements = db.createObjectStore('measurements', { keyPath: 'id' });
-      measurements.createIndex('areaId', 'areaId');
-      db.createObjectStore('corrections', { keyPath: 'id' });
-      const cPhotos = db.createObjectStore('correctionPhotos', { keyPath: 'key' });
-      cPhotos.createIndex('correctionId', 'correctionId');
-      const models = db.createObjectStore('models', { keyPath: 'key' });
-      models.createIndex('areaId', 'areaId');
-      db.createObjectStore('areaProgress', { keyPath: 'areaId' });
-      db.createObjectStore('mapLayers', { keyPath: 'id' });
-      db.createObjectStore('exportCache');
-      db.createObjectStore('kv');
-      for (const a of seedAreas()) void tx.objectStore('areas').put(a);
-      for (const l of seedLayers()) void tx.objectStore('mapLayers').put(l);
-    },
-  });
+  if (!dbPromise) {
+    let opening: Promise<TwinDb>;
+    try {
+      opening = openDB<TwinSchema>(DB_NAME, DB_VERSION, {
+      upgrade(db, _oldVersion, _newVersion, tx) {
+        db.createObjectStore('areas', { keyPath: 'id' });
+        db.createObjectStore('sessions', { keyPath: 'id' });
+        const photos = db.createObjectStore('photos', { keyPath: 'id' });
+        photos.createIndex('sessionId', 'sessionId');
+        photos.createIndex('areaId', 'areaId');
+        db.createObjectStore('photoBlobs');
+        db.createObjectStore('thumbs');
+        const measurements = db.createObjectStore('measurements', { keyPath: 'id' });
+        measurements.createIndex('areaId', 'areaId');
+        db.createObjectStore('corrections', { keyPath: 'id' });
+        const cPhotos = db.createObjectStore('correctionPhotos', { keyPath: 'key' });
+        cPhotos.createIndex('correctionId', 'correctionId');
+        const models = db.createObjectStore('models', { keyPath: 'key' });
+        models.createIndex('areaId', 'areaId');
+        db.createObjectStore('areaProgress', { keyPath: 'areaId' });
+        db.createObjectStore('mapLayers', { keyPath: 'id' });
+        db.createObjectStore('exportCache');
+        db.createObjectStore('kv');
+        for (const a of seedAreas()) void tx.objectStore('areas').put(a);
+        for (const l of seedLayers()) void tx.objectStore('mapLayers').put(l);
+      },
+        terminated() {
+          // iOS drops IndexedDB connections of backgrounded apps; open a new one on the next call.
+          if (dbPromise === opening) dbPromise = null;
+        },
+      });
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    dbPromise = opening;
+    opening.catch(() => {
+      // A failed open must not be cached forever: the error view offers a reload.
+      if (dbPromise === opening) dbPromise = null;
+    });
+  }
   return dbPromise;
 }
 
@@ -569,6 +585,10 @@ export function correctionPhotoPath(photo: Pick<CorrectionPhoto, 'key' | 'mime'>
   return `corrections/photos/${photo.key}.${extForMime(photo.mime)}`;
 }
 
+function correctionPhotoSeqKey(correctionId: string): string {
+  return `correctionPhotoSeq:${correctionId}`;
+}
+
 export async function listCorrections(): Promise<Correction[]> {
   const all = await (await getDb()).getAll('corrections');
   return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -618,10 +638,11 @@ export async function updateCorrection(
 
 export async function deleteCorrection(id: string): Promise<void> {
   const db = await getDb();
-  const tx = db.transaction(['corrections', 'correctionPhotos'], 'readwrite');
+  const tx = db.transaction(['corrections', 'correctionPhotos', 'kv'], 'readwrite');
   const keys = await tx.objectStore('correctionPhotos').index('correctionId').getAllKeys(id);
   for (const key of keys) await tx.objectStore('correctionPhotos').delete(key);
   await tx.objectStore('corrections').delete(id);
+  await tx.objectStore('kv').delete(correctionPhotoSeqKey(id));
   await tx.done;
   emitChange();
 }
@@ -661,7 +682,10 @@ export async function addCorrectionPhoto(
   const sha256 = await sha256Hex(bytes);
   const db = await getDb();
   const existing = await listCorrectionPhotos(correctionId);
-  const n = existing.reduce((max, p) => Math.max(max, p.n), 0) + 1;
+  const seqKey = correctionPhotoSeqKey(correctionId);
+  const storedSeq = await db.get('kv', seqKey);
+  const previous = typeof storedSeq === 'number' && Number.isFinite(storedSeq) ? storedSeq : 0;
+  const n = Math.max(previous, existing.reduce((max, p) => Math.max(max, p.n), 0)) + 1;
   const photo: CorrectionPhoto = {
     key: `${correctionId}_${n}`,
     correctionId,
@@ -672,6 +696,7 @@ export async function addCorrectionPhoto(
     blob: bytesToBlob(bytes, mime),
   };
   await db.add('correctionPhotos', photo);
+  await db.put('kv', n, seqKey);
   await syncCorrectionPaths(db, correctionId, now);
   emitChange();
   return photo;
@@ -680,12 +705,16 @@ export async function addCorrectionPhoto(
 /** Inserts a correction photo read from an archive. Returns false when the key exists. */
 export async function insertImportedCorrectionPhoto(photo: CorrectionPhoto): Promise<boolean> {
   const db = await getDb();
-  const tx = db.transaction('correctionPhotos', 'readwrite');
-  if (await tx.store.getKey(photo.key)) {
+  const tx = db.transaction(['correctionPhotos', 'kv'], 'readwrite');
+  const seqKey = correctionPhotoSeqKey(photo.correctionId);
+  const storedSeq = await tx.objectStore('kv').get(seqKey);
+  const previous = typeof storedSeq === 'number' && Number.isFinite(storedSeq) ? storedSeq : 0;
+  if (photo.n > previous) await tx.objectStore('kv').put(photo.n, seqKey);
+  if (await tx.objectStore('correctionPhotos').getKey(photo.key)) {
     await tx.done;
     return false;
   }
-  await tx.store.add(photo);
+  await tx.objectStore('correctionPhotos').add(photo);
   await tx.done;
   return true;
 }

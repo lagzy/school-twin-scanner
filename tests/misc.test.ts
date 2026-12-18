@@ -8,6 +8,7 @@ import {
   addArea,
   addMeasurement,
   addPhoto,
+  closeDb,
   DataError,
   deleteAllData,
   deleteArea,
@@ -17,6 +18,7 @@ import {
   getActiveAreaId,
   getActiveSession,
   getArea,
+  getDb,
   listAreas,
   listLayers,
   listMeasurements,
@@ -35,6 +37,33 @@ import { seedAreas, seedLayers } from '../src/lib/seed';
 import { APP_VERSION, AREA_STATUSES, type Area } from '../src/lib/types';
 import { AREA_ID_RE, isSafeEntryPath, isValidSessionName } from '../src/lib/validation';
 import { DEVICE_SAMPLE, fakeJpeg, fakePng, randomBytes, resetDb } from './helpers';
+
+describe('database', () => {
+  beforeEach(resetDb);
+
+  it('does not cache a failed database open', async () => {
+    const factory = globalThis.indexedDB;
+    const originalOpen = factory.open.bind(factory);
+    let calls = 0;
+    let failNext = true;
+    factory.open = ((...args: Parameters<IDBFactory['open']>) => {
+      calls++;
+      if (failNext) {
+        failNext = false;
+        throw new Error('simulated open failure');
+      }
+      return originalOpen(...args);
+    }) as IDBFactory['open'];
+    try {
+      await expect(getDb()).rejects.toThrow();
+      await getDb();
+      expect(calls).toBe(2);
+    } finally {
+      factory.open = originalOpen;
+      await closeDb();
+    }
+  });
+});
 
 describe('names and paths', () => {
   it('accepts only session names the archive file name allows', () => {
@@ -96,9 +125,11 @@ describe('areas', () => {
     const names = (parent: string) => areaRows(areas).filter((r) => r.area.parentId === parent).map((r) => r.area.name);
     expect(names('school')).toEqual(['Exterior', 'Interior']);
     expect(names('exterior')).toEqual([
-      'Main Building',
-      'Secondary Building',
-      'Playground',
+      'Turnhalle',
+      'Schulhaus Arena',
+      'Schulhaus Widmermatte',
+      'Gemeindesaal Arena',
+      'Pausenplatz',
       'Parking',
       'Outdoor Areas',
       'Roof',
@@ -116,9 +147,34 @@ describe('areas', () => {
       expect(a.status).toBe('not_started');
       expect(a.custom).toBe(false);
     }
-    expect((await getArea('main-building'))!.domain).toBe('exterior');
+    expect((await getArea('turnhalle'))!.notes).toBe('Nur aussen scannen (innen wird saniert).');
+    expect((await getArea('arena-school'))!.domain).toBe('exterior');
+    expect((await getArea('arena-school'))!.name).toBe('Schulhaus Arena');
+    expect((await getArea('widmermatte-school'))!.name).toBe('Schulhaus Widmermatte');
+    expect((await getArea('arena-hall'))!.name).toBe('Gemeindesaal Arena');
     expect((await getArea('classrooms'))!.domain).toBe('interior');
     expect((await listLayers()).map((l) => l.id)).toEqual(['site', 'ground-floor', 'first-floor', 'second-floor']);
+  });
+
+  it('places the site areas without overlapping inside the map grid', async () => {
+    const rects = (await listAreas())
+      .filter((a) => a.map?.layer === 'site')
+      .map((a) => ({ id: a.id, ...a.map! }));
+    expect(rects.length).toBeGreaterThanOrEqual(8);
+    for (const r of rects) {
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.w).toBeLessThanOrEqual(24);
+      expect(r.y + r.h).toBeLessThanOrEqual(30);
+    }
+    for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i]!;
+        const b = rects[j]!;
+        const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+        expect(overlap, `${a.id} overlaps ${b.id}`).toBe(false);
+      }
+    }
   });
 
   it('adds custom areas below a parent with a unique id and the parent domain', async () => {
@@ -224,7 +280,7 @@ describe('sessions', () => {
     await addArea({ name: 'Lab', parentId: 'interior', kind: 'room' });
     await endSession(s.id);
     await deleteAllData();
-    expect(await listAreas()).toHaveLength(15);
+    expect(await listAreas()).toHaveLength(17);
     expect(await getActiveSession()).toBeNull();
     expect(await nextSessionDefaults()).toEqual({ dayNumber: 1, name: 'School_Scan_Day_001' });
   });

@@ -1,4 +1,4 @@
-# Scan archive and progress pack formats (v1.0.0)
+# Scan archive and progress pack formats (v1.1.0)
 
 Authoritative contract between the scanner PWA (`scanner-app/`, public repo) and the ingest
 pipeline (`pipeline/`, private workspace). Both sides implement exactly this. Changing a
@@ -67,8 +67,8 @@ take the path from `photoIndex`, never build it from the id.
 ```json
 {
   "format": "school-twin-scan",
-  "formatVersion": "1.0.0",
-  "app": { "name": "school-twin-scanner", "version": "0.1.0" },
+  "formatVersion": "1.1.0",
+  "app": { "name": "school-twin-scanner", "version": "0.3.0" },
   "exportedAt": "2026-12-17T15:00:00.000Z",
   "session": {
     "id": "0f6f2a0e-3f0b-4d0e-9a55-0c8a6f1f5b11",
@@ -126,8 +126,9 @@ take the path from `photoIndex`, never build it from the id.
   "gps": { "lat": 46.0, "lon": 8.0, "altitudeM": 432.1, "accuracyM": 6.5,
            "altitudeAccuracyM": 4.0, "source": "device" },
   "heading": { "degrees": 212.4, "accuracyDeg": 15, "reference": "magnetic",
-               "source": "device" },
-  "tilt": { "alpha": 12.1, "beta": 78.4, "gamma": -1.2, "source": "device" },
+               "source": "device", "axis": "camera" },
+  "tilt": { "alpha": 12.1, "beta": 78.4, "gamma": -1.2, "source": "device",
+            "screenAngle": 0 },
   "sensorStatus": { "gps": "ok", "orientation": "ok" },
   "notes": "",
   "tags": []
@@ -140,6 +141,14 @@ take the path from `photoIndex`, never build it from the id.
   library; `sensorTiming` is `"none"` and sensor fields are `null` unless entered by hand).
 - `gps`, `heading`, `tilt` are `null` when unavailable. `source` is `"device"` or
   `"manual"`. `heading.reference`: `"magnetic"`, `"true"` or `"unknown"`.
+- `heading.axis` (optional, added in 1.1.0): `"camera"` when `degrees` is the direction
+  the rear camera looks at, `"device_top"` when it is the raw compass direction of the
+  device's top edge (iOS `webkitCompassHeading`). In landscape these differ by about 90°.
+  Manual entries use `"camera"`. Readers of 1.x must accept a missing `axis` (1.0.0
+  archives) and must not assume either meaning when it is absent.
+- `tilt.screenAngle` (optional, added in 1.1.0): the screen orientation angle in degrees
+  at capture (`0`, `90`, `180`, `270`) or `null`, or omitted in 1.0.0 archives. Together
+  with `heading.axis: "device_top"` it relates the device-top heading to the camera.
 - `sensorStatus.*`: `"ok"`, `"denied"`, `"unavailable"`, `"timeout"`, `"not_requested"`,
   `"manual"`.
 - `width`/`height` may be `null` when the browser could not decode the image.
@@ -218,7 +227,7 @@ previews/<areaId>.png
 ```json
 {
   "format": "school-twin-progress",
-  "formatVersion": "1.0.0",
+  "formatVersion": "1.1.0",
   "generatedAt": "2026-12-18T09:00:00.000Z",
   "areas": [
     { "id": "main-building", "name": "Main Building", "domain": "exterior",

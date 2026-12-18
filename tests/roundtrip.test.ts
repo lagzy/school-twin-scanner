@@ -7,6 +7,7 @@ import {
   addCorrectionPhoto,
   addMeasurement,
   addPhoto,
+  deleteCorrectionPhoto,
   endSession,
   getCorrection,
   getPhotoBlob,
@@ -51,7 +52,7 @@ async function buildSession(): Promise<Fixture> {
   const library = fakePng(800, 600);
   const p1 = await addPhoto({
     sessionId: session.id,
-    areaId: 'main-building',
+    areaId: 'arena-school',
     bytes: live,
     declaredMime: 'image/jpeg',
     mode: 'live',
@@ -151,7 +152,7 @@ describe('scan archive export', () => {
     const manifest = JSON.parse(text('manifest.json')) as Manifest;
     const photos = JSON.parse(text('metadata/photos.json')) as PhotoMeta[];
     expect(manifest.format).toBe('school-twin-scan');
-    expect(manifest.formatVersion).toBe('1.0.0');
+    expect(manifest.formatVersion).toBe('1.1.0');
     expect(manifest.part).toEqual({ index: 1, total: 1 });
     expect(manifest.imageExport).toEqual({ mode: 'original', maxLongEdgePx: null, jpegQuality: null });
     expect(manifest.exportedAt).toBe('2026-12-17T15:00:00.000Z');
@@ -164,8 +165,8 @@ describe('scan archive export', () => {
       measurements: 2,
       corrections: 1,
     });
-    // 15 seeded areas plus the room added by the user.
-    expect(manifest.counts.areas).toBe(16);
+    // 17 seeded areas plus the room added by the user.
+    expect(manifest.counts.areas).toBe(18);
 
     // Three photos and one correction photo are indexed, each with the right size and hash.
     expect(manifest.photoIndex).toHaveLength(4);
@@ -183,7 +184,7 @@ describe('scan archive export', () => {
       expect(p.bytes).toBe(original.length);
     }
     const pathOf = (mode: string) => photos.find((p) => p.capture.mode === mode)!.path;
-    expect(pathOf('live')).toMatch(/^exterior\/main-building\/p-[0-9a-f]+\.jpg$/);
+    expect(pathOf('live')).toMatch(/^exterior\/arena-school\/p-[0-9a-f]+\.jpg$/);
     expect(pathOf('native')).toMatch(/^interior\/room-204\/p-[0-9a-f]+\.jpg$/);
     expect(pathOf('library')).toMatch(/^interior\/room-204\/p-[0-9a-f]+\.png$/);
     expect(manifest.photoIndex.some((e) => e.path === `corrections/photos/${fx.correctionId}_1.jpg`)).toBe(true);
@@ -285,6 +286,42 @@ describe('export then import', () => {
     expect((await listLayers()).map((l) => l.id)).toContain('annex');
   });
 
+  it('never reuses the key of a deleted correction photo', async () => {
+    const session = await startSession();
+    const c = await addCorrection({
+      areaId: 'arena-school',
+      objectLabel: 'door',
+      text: 'Shift the door.',
+      measurementIds: [],
+    });
+    const first = await addCorrectionPhoto(c.id, fakeJpeg(64, 64, 10, 1), 'image/jpeg');
+    await deleteCorrectionPhoto(first.key);
+    const second = await addCorrectionPhoto(c.id, fakeJpeg(64, 64, 10, 2), 'image/jpeg');
+    expect(second.key).not.toBe(first.key);
+    expect(second.n).toBe(2);
+    expect(second.key).toBe(`${c.id}_2`);
+    await endSession(session.id);
+  });
+
+  it('preserves heading axis and tilt screenAngle through export and import', async () => {
+    const fx = await buildSession();
+    const photo = (await listPhotos())[0]!;
+    await updatePhoto(photo.id, {
+      heading: {
+        degrees: 90,
+        accuracyDeg: null,
+        reference: 'magnetic',
+        source: 'device',
+        axis: 'device_top',
+      },
+      tilt: { alpha: 1, beta: 2, gamma: 3, source: 'device', screenAngle: 90 },
+    });
+    const archive = await validateScanArchive(await exportSingle(fx.sessionId));
+    const exported = archive.photos.find((p) => p.id === photo.id)!;
+    expect(exported.heading?.axis).toBe('device_top');
+    expect(exported.tilt?.screenAngle).toBe(90);
+  });
+
   it('merges by id: a second import adds nothing', async () => {
     const fx = await buildSession();
     const zipBlob = await exportSingle(fx.sessionId);
@@ -305,10 +342,10 @@ describe('export then import', () => {
     const zipBlob = await exportSingle(fx.sessionId);
     const [first] = await listPhotos();
     await updatePhoto(first!.id, { notes: 'edited after export' });
-    await updateArea('main-building', { status: 'ready_for_reconstruction' });
+    await updateArea('arena-school', { status: 'ready_for_reconstruction' });
     await importScanArchive(zipBlob);
     expect((await listPhotos())[0]!.notes).toBe('edited after export');
-    expect((await listAreas()).find((a) => a.id === 'main-building')!.status).toBe('ready_for_reconstruction');
+    expect((await listAreas()).find((a) => a.id === 'arena-school')!.status).toBe('ready_for_reconstruction');
   });
 
   it('exports resized images with their own size and checksum while originals stay', async () => {
@@ -334,5 +371,22 @@ describe('export then import', () => {
     for (const [id, original] of fx.photoBytes) {
       expect(Buffer.from(await bytesOf((await getPhotoBlob(id))!)).equals(Buffer.from(original))).toBe(true);
     }
+  });
+
+  it('does not declare imported resized images as original on a later export', async () => {
+    const fx = await buildSession();
+    const resize = async (blob: Blob) => ({
+      blob: new Blob([randomBytes(1234, blob.size) as BlobPart], { type: 'image/jpeg' }),
+      width: 2560,
+      height: 1920,
+    });
+    const resizedPlan = await planExport({ sessionId: fx.sessionId, mode: 'resized', maxPartBytes: 0, resize });
+    const resizedBlob = (await buildPart(resizedPlan, 1)).blob;
+    await resetDb();
+    await importScanArchive(resizedBlob);
+
+    const plan = await planExport({ sessionId: fx.sessionId, mode: 'original', maxPartBytes: 0 });
+    const archive = await validateScanArchive((await buildPart(plan, 1)).blob);
+    expect(archive.manifest.imageExport.mode).toBe('resized');
   });
 });

@@ -7,6 +7,7 @@ import { clearExportCache, getActiveSession, listSessions } from '../../lib/db';
 import {
   buildPart,
   estimateExport,
+  partImageDataExceeds,
   planExport,
   type CorrectionScope,
   type ExportPlan,
@@ -193,6 +194,12 @@ export function ExportScreen({ route }: { route: Route }) {
               <option value="none">{t('export.scopeNone')}</option>
             </select>
           </Field>
+
+          {estimate && partImageDataExceeds(originalBytes, partSize * MB) ? (
+            <Notice kind="warn" testId="export-large-warning">
+              {t('export.largePartWarning')}
+            </Notice>
+          ) : null}
 
           {estimate && session ? (
             <dl className="kv" data-testid="export-estimate">

@@ -92,24 +92,48 @@ function ActiveSession({ session }: { session: Session }) {
   const area = areas?.find((a) => a.id === storedAreaId && !ROOT_AREA_IDS.includes(a.id));
   const areaId = area?.id ?? null;
 
-  const store = async (files: File[], mode: 'native' | 'library'): Promise<void> => {
+  const store = async (
+    files: File[],
+    mode: 'native' | 'library',
+    pending: Promise<SensorSample> | null,
+  ): Promise<void> => {
     if (!areaId || files.length === 0) return;
     setError(null);
-    setBusy(files.length);
+    setBusy((n) => n + files.length);
+    let remaining = files.length;
+    const finishOne = (): void => {
+      remaining--;
+      setBusy((n) => Math.max(0, n - 1));
+    };
     try {
       // Native: the reading taken when the button was pressed. Library: never any.
-      const sample = mode === 'native' ? await (pendingSample.current ?? sensors().sample()) : NOT_REQUESTED_SAMPLE;
-      for (const file of files) {
-        // The browser offers no capture time for a picked file; its modification time is the closest.
-        const capturedAt = file.lastModified > 0 ? new Date(file.lastModified) : new Date();
-        await storeCapturedPhoto({ sessionId: session.id, areaId, file, mode, sample, capturedAt });
-        setBusy((n) => n - 1);
+      let sample: SensorSample;
+      if (mode === 'native') {
+        try {
+          sample = await (pending ?? sensors().sample());
+        } catch (e) {
+          setError(errorText(e));
+          setBusy((n) => Math.max(0, n - remaining));
+          return;
+        }
+      } else {
+        sample = NOT_REQUESTED_SAMPLE;
       }
-    } catch (e) {
-      setError(errorText(e));
+      let failed = 0;
+      for (const file of files) {
+        try {
+          // The browser offers no capture time for a picked file; its modification time is the closest.
+          const capturedAt = file.lastModified > 0 ? new Date(file.lastModified) : new Date();
+          await storeCapturedPhoto({ sessionId: session.id, areaId, file, mode, sample, capturedAt });
+        } catch {
+          failed++;
+        } finally {
+          finishOne();
+        }
+      }
+      if (failed > 0) setError(t('scan.importFailed', { failed, total: files.length }));
     } finally {
-      pendingSample.current = null;
-      setBusy(0);
+      if (pending !== null && pendingSample.current === pending) pendingSample.current = null;
     }
   };
 
@@ -117,7 +141,8 @@ function ActiveSession({ session }: { session: Session }) {
     const files = [...(input.files ?? [])];
     // Reset so that picking the same file again fires `change`.
     input.value = '';
-    void store(files, mode);
+    const pending = pendingSample.current;
+    void store(files, mode, pending);
   };
 
   const openNativeCamera = (): void => {
@@ -231,6 +256,7 @@ function ActiveSession({ session }: { session: Session }) {
           areaId={areaId}
           areaLabel={areaName(area)}
           onClose={() => setCamera(false)}
+          onSaveError={(message) => setError(message)}
         />
       ) : null}
     </>

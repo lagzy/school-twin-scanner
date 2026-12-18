@@ -57,10 +57,24 @@ export async function importProgressZip(zip: ZipFile, now: Date = new Date()): P
     recommendations: pack.nextRecommended.length,
   };
 
+  const skippedAreas = new Set<string>();
   {
     const tx = db.transaction(['areas', 'areaProgress', 'corrections', 'kv'], 'readwrite');
     const areas = tx.objectStore('areas');
+    const progressStore = tx.objectStore('areaProgress');
     for (const pa of pack.areas) {
+      const previous = await progressStore.get(pa.id);
+      const packTime = Date.parse(pack.generatedAt);
+      const storedTime = previous ? Date.parse(previous.generatedAt) : Number.NaN;
+      const older =
+        previous !== undefined &&
+        (Number.isFinite(packTime) && Number.isFinite(storedTime)
+          ? packTime < storedTime
+          : pack.generatedAt < previous.generatedAt);
+      if (older) {
+        skippedAreas.add(pa.id);
+        continue;
+      }
       const existing = await areas.get(pa.id);
       if (existing) {
         await areas.put({ ...existing, status: pa.status });
@@ -73,14 +87,14 @@ export async function importProgressZip(zip: ZipFile, now: Date = new Date()): P
           kind: pa.kind,
           parentId: pa.parentId,
           status: pa.status,
-          custom: false,
+          custom: true,
           notes: '',
           map: null,
         };
         await areas.add(created);
         result.areasCreated++;
       }
-      await tx.objectStore('areaProgress').put({
+      await progressStore.put({
         areaId: pa.id,
         photoCount: pa.photoCount,
         stage1: pa.stage1,
@@ -113,6 +127,7 @@ export async function importProgressZip(zip: ZipFile, now: Date = new Date()): P
   }
 
   for (const pa of pack.areas) {
+    if (skippedAreas.has(pa.id)) continue;
     // A preview may sit at its conventional path even when progress.json leaves it out.
     const conventionalPreview = `previews/${pa.id}.png`;
     const files: Array<[ModelSlot, string | null, string | null]> = [

@@ -46,8 +46,11 @@ function ManualSensors({ photo }: { photo: StoredPhoto }) {
     const patch: ManualPatch = {};
 
     if (lat !== shown.lat || lon !== shown.lon || alt !== shown.alt || acc !== shown.acc) {
-      if (lat.trim() === '' && lon.trim() === '') patch.gps = null;
-      else {
+      if (lat.trim() === '' && lon.trim() === '') {
+        // Typing only altitude or accuracy is not a position: keep the recorded status as it is.
+        if (alt.trim() !== '' || acc.trim() !== '') return fail('photo.gpsBoth');
+        patch.gps = null;
+      } else {
         const la = parseDecimal(lat);
         const lo = parseDecimal(lon);
         if (la === null || lo === null) return fail('photo.gpsBoth');

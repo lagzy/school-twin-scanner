@@ -4,8 +4,11 @@ import {
   applyManualValues,
   buildSample,
   cameraHeadingDeg,
+  GPS_MAX_AGE_MS,
+  isStaleGpsFix,
   mapGeoOutcome,
   mapOrientationOutcome,
+  normalizeScreenAngle,
   NOT_REQUESTED_SAMPLE,
   ORIENTATION_MAX_AGE_MS,
   pickOrientationReading,
@@ -68,14 +71,27 @@ describe('orientation mapping', () => {
     expect(mapOrientationOutcome(outcome)).toEqual({ heading: null, tilt: null, status });
   });
 
-  it('uses the iOS compass heading and accuracy as magnetic', () => {
+  it('uses the iOS compass heading and accuracy as magnetic with a device-top axis', () => {
     const out = mapOrientationOutcome({
       kind: 'reading',
-      reading: reading({ alpha: 12.1, beta: 78.4, gamma: -1.2, webkitCompassHeading: 212.4, webkitCompassAccuracy: 15 }),
+      reading: reading({
+        alpha: 12.1,
+        beta: 78.4,
+        gamma: -1.2,
+        screenAngle: 90,
+        webkitCompassHeading: 212.4,
+        webkitCompassAccuracy: 15,
+      }),
     });
     expect(out).toEqual({
-      heading: { degrees: 212.4, accuracyDeg: 15, reference: 'magnetic', source: 'device' },
-      tilt: { alpha: 12.1, beta: 78.4, gamma: -1.2, source: 'device' },
+      heading: {
+        degrees: 212.4,
+        accuracyDeg: 15,
+        reference: 'magnetic',
+        source: 'device',
+        axis: 'device_top',
+      },
+      tilt: { alpha: 12.1, beta: 78.4, gamma: -1.2, source: 'device', screenAngle: 90 },
       status: 'ok',
     });
   });
@@ -86,7 +102,7 @@ describe('orientation mapping', () => {
       reading: reading({ alpha: 3, beta: 80, gamma: 0, webkitCompassHeading: -1, webkitCompassAccuracy: -1 }),
     });
     expect(out.heading).toBeNull();
-    expect(out.tilt).toEqual({ alpha: 3, beta: 80, gamma: 0, source: 'device' });
+    expect(out.tilt).toEqual({ alpha: 3, beta: 80, gamma: 0, source: 'device', screenAngle: null });
     expect(out.status).toBe('ok');
   });
 
@@ -96,7 +112,7 @@ describe('orientation mapping', () => {
       reading: reading({ alpha: 3, beta: 80, gamma: 0, webkitCompassHeading: 212.4, webkitCompassAccuracy: -1 }),
     });
     expect(out.heading).toBeNull();
-    expect(out.tilt).toEqual({ alpha: 3, beta: 80, gamma: 0, source: 'device' });
+    expect(out.tilt).toEqual({ alpha: 3, beta: 80, gamma: 0, source: 'device', screenAngle: null });
   });
 
   it('does not derive a heading from a relative alpha', () => {
@@ -110,7 +126,12 @@ describe('orientation mapping', () => {
       kind: 'reading',
       reading: reading({ alpha: 90, beta: 90, gamma: 0, absolute: true }),
     });
-    expect(out.heading).toMatchObject({ accuracyDeg: null, reference: 'unknown', source: 'device' });
+    expect(out.heading).toMatchObject({
+      accuracyDeg: null,
+      reference: 'unknown',
+      source: 'device',
+      axis: 'camera',
+    });
     expect(out.heading!.degrees).toBeCloseTo(270, 6);
   });
 
@@ -238,7 +259,7 @@ describe('values typed by hand', () => {
     });
     expect(next).toEqual({
       gps: { lat: 10.6, lon: 20.35, altitudeM: null, accuracyM: 10, altitudeAccuracyM: null, source: 'manual' },
-      heading: { degrees: 10, accuracyDeg: null, reference: 'true', source: 'manual' },
+      heading: { degrees: 10, accuracyDeg: null, reference: 'true', source: 'manual', axis: 'camera' },
       tilt: { alpha: null, beta: 85, gamma: 0, source: 'manual' },
       sensorStatus: { gps: 'manual', orientation: 'manual' },
     });
@@ -259,6 +280,23 @@ describe('values typed by hand', () => {
       tilt: null,
       sensorStatus: { gps: 'unavailable', orientation: 'unavailable' },
     });
+  });
+
+  it('normalises screen orientation angles', () => {
+    expect(normalizeScreenAngle(0)).toBe(0);
+    expect(normalizeScreenAngle(90)).toBe(90);
+    expect(normalizeScreenAngle(-90)).toBe(270);
+    expect(normalizeScreenAngle(450)).toBe(90);
+    expect(normalizeScreenAngle(undefined)).toBeNull();
+    expect(normalizeScreenAngle(Number.NaN)).toBeNull();
+  });
+
+  it('rejects GPS fixes whose position timestamp is older than the staleness limit', () => {
+    const now = 1_000_000;
+    expect(isStaleGpsFix(now, now)).toBe(false);
+    expect(isStaleGpsFix(now - GPS_MAX_AGE_MS, now)).toBe(false);
+    expect(isStaleGpsFix(now - GPS_MAX_AGE_MS - 1, now)).toBe(true);
+    expect(isStaleGpsFix(Number.NaN, now)).toBe(true);
   });
 
   it('rejects coordinates outside the globe', () => {

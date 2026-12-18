@@ -44,6 +44,17 @@ export type GeoOutcome =
 const finiteOrNull = (v: number | null | undefined): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 
+function currentScreenAngle(): number | null {
+  if (typeof screen !== 'undefined' && screen.orientation) {
+    const angle = normalizeScreenAngle(screen.orientation.angle);
+    if (angle !== null) return angle;
+  }
+  if (typeof window !== 'undefined' && 'orientation' in window) {
+    return normalizeScreenAngle(window.orientation);
+  }
+  return null;
+}
+
 export function mapGeoOutcome(o: GeoOutcome): { gps: Gps | null; status: SensorStatus } {
   switch (o.kind) {
     case 'position': {
@@ -84,6 +95,14 @@ export interface OrientationReading {
   /** iOS only. Negative means the compass is not calibrated. */
   webkitCompassHeading?: number | null;
   webkitCompassAccuracy?: number | null;
+  /** Screen orientation angle at the time of the reading, if the browser reports one. */
+  screenAngle?: number | null;
+}
+
+/** Normalises a screen orientation angle to 0, 90, 180 or 270; null when unknown. */
+export function normalizeScreenAngle(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return ((value % 360) + 360) % 360;
 }
 
 export type OrientationOutcome =
@@ -129,7 +148,13 @@ export function mapOrientationOutcome(o: OrientationOutcome): {
   const tilt: Tilt | null =
     alpha === null && beta === null && gamma === null
       ? null
-      : { alpha, beta, gamma, source: 'device' };
+      : {
+          alpha,
+          beta,
+          gamma,
+          screenAngle: normalizeScreenAngle(r.screenAngle),
+          source: 'device',
+        };
 
   let heading: Heading | null = null;
   const compass = finiteOrNull(r.webkitCompassHeading);
@@ -141,11 +166,15 @@ export function mapOrientationOutcome(o: OrientationOutcome): {
       accuracyDeg: accuracy !== null && accuracy >= 0 ? accuracy : null,
       reference: 'magnetic',
       source: 'device',
+      // webkitCompassHeading refers to the device's top edge, not the rear camera.
+      axis: 'device_top',
     };
   } else if (r.absolute && alpha !== null && beta !== null && gamma !== null) {
     const degrees = cameraHeadingDeg(alpha, beta, gamma);
     // Browsers do not say whether the absolute frame uses magnetic or true north.
-    if (degrees !== null) heading = { degrees, accuracyDeg: null, reference: 'unknown', source: 'device' };
+    if (degrees !== null) {
+      heading = { degrees, accuracyDeg: null, reference: 'unknown', source: 'device', axis: 'camera' };
+    }
   }
 
   if (!tilt && !heading) return { heading: null, tilt: null, status: 'unavailable' };
@@ -233,6 +262,7 @@ export function applyManualValues(current: SensorSample, patch: ManualPatch): Se
             accuracyDeg: null,
             reference: patch.heading.reference,
             source: 'manual',
+            axis: 'camera',
           };
   }
   if (patch.tilt !== undefined) {
@@ -274,11 +304,17 @@ interface IosOrientationEvent extends DeviceOrientationEvent {
 type OrientationPermissionApi = { requestPermission?: () => Promise<'granted' | 'denied' | 'default'> };
 
 /** A fix older than this is not attached to a photo. */
-const GPS_MAX_AGE_MS = 10_000;
+export const GPS_MAX_AGE_MS = 10_000;
 /** How long a shutter press waits for a fresh fix before recording `timeout`. */
 const GPS_WAIT_MS = 4_000;
 /** An orientation event older than this is not attached to a photo. */
 export const ORIENTATION_MAX_AGE_MS = 3_000;
+
+/** True when the browser handed over a cached fix that is already too old to use. */
+export function isStaleGpsFix(timestampMs: number, now: number): boolean {
+  if (!Number.isFinite(timestampMs)) return true;
+  return now - timestampMs > GPS_MAX_AGE_MS;
+}
 
 export interface TimedReading {
   reading: OrientationReading;
@@ -421,6 +457,7 @@ export class SensorController {
       absolute,
       webkitCompassHeading: e.webkitCompassHeading ?? null,
       webkitCompassAccuracy: e.webkitCompassAccuracy ?? null,
+      screenAngle: currentScreenAngle(),
     });
     window.addEventListener('deviceorientationabsolute', ((e: DeviceOrientationEvent) => {
       this.absolute = { reading: toReading(e, true), at: Date.now() };
@@ -434,6 +471,9 @@ export class SensorController {
     if (!this.geoSupported || this.watchId !== null) return;
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
+        const receivedAt = Date.now();
+        // An old cached fix must not be stamped as fresh (GeolocationPosition.timestamp).
+        if (isStaleGpsFix(pos.timestamp, receivedAt)) return;
         const c = pos.coords;
         this.fix = {
           coords: {

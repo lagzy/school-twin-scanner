@@ -130,6 +130,75 @@ describe('archives that must be refused', () => {
     await expectRejected(blobOf(orphan), 'unknown_area');
   });
 
+  it('rejects record ids that are not short safe identifiers, with a clear message', async () => {
+    const badPhoto = await validArchiveFiles();
+    editJson<PhotoMeta[]>(badPhoto, 'metadata/photos.json', (photos) => {
+      photos[0]!.id = '../../x';
+    });
+    const photoError = await expectRejected(blobOf(badPhoto), 'invalid_record');
+    expect(photoError.message).toContain('not a valid id');
+
+    const badSession = await validArchiveFiles();
+    editJson<Manifest>(badSession, 'manifest.json', (m) => {
+      m.session.id = 'has space';
+    });
+    await expectRejected(blobOf(badSession), 'invalid_record');
+
+    const badIndexId = await validArchiveFiles();
+    editJson<Manifest>(badIndexId, 'manifest.json', (m) => {
+      m.photoIndex[0]!.id = '../escape_1';
+    });
+    await expectRejected(blobOf(badIndexId), 'invalid_record');
+  });
+
+  it('rejects a photo whose sessionId or bytes do not match the manifest files', async () => {
+    const wrongSession = await validArchiveFiles();
+    editJson<PhotoMeta[]>(wrongSession, 'metadata/photos.json', (photos) => {
+      photos[0]!.sessionId = 'another-session';
+    });
+    const sessionError = await expectRejected(blobOf(wrongSession), 'invalid_record');
+    expect(sessionError.message).toContain('belongs to session');
+
+    const wrongBytes = await validArchiveFiles();
+    editJson<PhotoMeta[]>(wrongBytes, 'metadata/photos.json', (photos) => {
+      photos[0]!.bytes += 1;
+    });
+    const bytesError = await expectRejected(blobOf(wrongBytes), 'invalid_record');
+    expect(bytesError.message).toContain('photoIndex');
+
+    const wrongHash = await validArchiveFiles();
+    editJson<PhotoMeta[]>(wrongHash, 'metadata/photos.json', (photos) => {
+      photos[0]!.sha256 = '0'.repeat(64);
+    });
+    await expectRejected(blobOf(wrongHash), 'invalid_record');
+  });
+
+  it('validates optional heading.axis and tilt.screenAngle when present', async () => {
+    const badAxis = await validArchiveFiles();
+    editJson<PhotoMeta[]>(badAxis, 'metadata/photos.json', (photos) => {
+      photos[0]!.heading = {
+        degrees: 10,
+        accuracyDeg: null,
+        reference: 'magnetic',
+        source: 'device',
+        axis: 'sideways' as never,
+      };
+    });
+    await expectRejected(blobOf(badAxis), 'invalid_record');
+
+    const badAngle = await validArchiveFiles();
+    editJson<PhotoMeta[]>(badAngle, 'metadata/photos.json', (photos) => {
+      photos[0]!.tilt = {
+        alpha: 1,
+        beta: 2,
+        gamma: 3,
+        source: 'device',
+        screenAngle: 'north' as never,
+      };
+    });
+    await expectRejected(blobOf(badAngle), 'invalid_record');
+  });
+
   it('refuses to merge a different session that uses a taken name', async () => {
     const files = await validArchiveFiles();
     await startSession('School_Scan_Day_001');

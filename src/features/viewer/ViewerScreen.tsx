@@ -9,7 +9,7 @@ import type { ModelStats, ViewerHandle } from './threeViewer';
 type Stage = Exclude<ModelSlot, 'preview'>;
 
 /** Loads three.js on first use and shows one .glb with orbit, zoom and pan by touch. */
-function ModelView({ blob }: { blob: Blob }) {
+function ModelView({ blob, version }: { blob: Blob; version: string }) {
   const { t } = useApp();
   const errorText = useErrorText();
   const stage = useRef<HTMLDivElement>(null);
@@ -45,8 +45,8 @@ function ModelView({ blob }: { blob: Blob }) {
       handle.current?.dispose();
       handle.current = null;
     };
-    // One viewer per model file.
-  }, [blob]);
+    // Only a different model (identity or updatedAt), not a re-read of the same one.
+  }, [version]);
 
   const fmt = (v: number): string => v.toFixed(2);
   return (
@@ -126,7 +126,11 @@ function AreaModels({ areaId }: { areaId: string }) {
           <p className="hint">
             {formatBytes(model.bytes)} · {t('viewer.updated', { date: formatDate(model.updatedAt) })}
           </p>
-          <ModelView key={model.key} blob={model.blob} />
+          <ModelView
+            key={`${model.key}|${model.updatedAt ?? ''}|${model.importedAt}`}
+            version={`${model.key}|${model.updatedAt ?? ''}|${model.importedAt}`}
+            blob={model.blob}
+          />
         </>
       ) : null}
       {stage === null ? (
@@ -187,7 +191,11 @@ export function ViewerScreen({ areaId }: { areaId: string | null }) {
       {loose ? (
         <section className="card" data-testid="viewer-loose">
           <h2>{loose.name}</h2>
-          <ModelView key={`${loose.name}-${loose.size}-${loose.lastModified}`} blob={loose} />
+          <ModelView
+            key={`${loose.name}-${loose.size}-${loose.lastModified}`}
+            version={`${loose.name}-${loose.size}-${loose.lastModified}`}
+            blob={loose}
+          />
           <button type="button" className="btn" onClick={() => setLoose(null)}>
             {t('common.close')}
           </button>

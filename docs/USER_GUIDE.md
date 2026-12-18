@@ -30,9 +30,10 @@ light/dark theme under **More > Settings**.
 
 ## 3. Areas
 
-The app starts with a tree: *School > Exterior* (Main Building, Secondary Building,
-Playground, Parking, Outdoor Areas, Roof) and *School > Interior* (Ground Floor, First
-Floor, Second Floor, Classrooms, Hallways, Staircases).
+The app starts with a tree: *School > Exterior* (Turnhalle, Schulhaus Arena, Schulhaus
+Widmermatte, Gemeindesaal Arena, Pausenplatz, Parking, Outdoor Areas, Roof) and
+*School > Interior* (Ground Floor, First Floor, Second Floor, Classrooms, Hallways,
+Staircases).
 
 - **Add your own**: tap **+** on the Areas tab, or **Add sub-area** inside an area. Give
   it a name (for example `Room 204`), a type and the area it belongs to.
@@ -67,6 +68,10 @@ Floor, Second Floor, Classrooms, Hallways, Staircases).
 
 With **Phone camera**, stand where you will take the photo and point the phone at the
 subject *before* tapping the button, so that position and direction fit the photo.
+
+Photos from the library take their capture time from the file's modification time. On
+iOS the picker may create a temporary copy first, so the shown time can be the time of
+import instead.
 
 ### Sensors
 

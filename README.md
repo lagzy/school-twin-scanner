@@ -122,8 +122,8 @@ Deployment to GitHub Pages is automated in `.github/workflows/deploy.yml`: every
 `main` (and a manual run) installs dependencies, runs the unit tests, builds, and deploys
 `dist/`. One-time setup in the repository: **Settings > Pages > Source: GitHub Actions**.
 
-Updates: a new version is downloaded in the background and becomes active the next time
-the app is closed completely and opened again. A running scan session is never reloaded.
+Updates: a new version is downloaded in the background and becomes active after the app
+has been closed completely and opened twice. A running scan session is never reloaded.
 
 ## Notes on the data
 
@@ -136,17 +136,22 @@ the app is closed completely and opened again. A running scan session is never r
 - **Image size** (`width`/`height`) is read from the JPEG/PNG header, i.e. the stored
   pixel matrix before any EXIF rotation.
 - **Capture time of library photos** is the file's modification time as reported by the
-  browser; browsers do not expose the EXIF capture time of a picked file.
+  browser; browsers do not expose the EXIF capture time of a picked file. On iOS that
+  time may be when the picker wrote its temporary copy, i.e. the import time.
 - **Heading.** On iOS the app stores `webkitCompassHeading` unchanged (reference
-  `magnetic`) with `webkitCompassAccuracy`. On other platforms it derives the direction
-  the rear camera looks at from `deviceorientationabsolute`; browsers do not say whether
-  that frame uses magnetic or true north, so the reference is `unknown`. The raw
-  `alpha`/`beta`/`gamma` angles are stored as `tilt` in both cases.
+  `magnetic`) with `webkitCompassAccuracy` and `heading.axis: "device_top"` (direction of
+  the device's top edge). On other platforms it derives the direction the rear camera
+  looks at from `deviceorientationabsolute` and marks it `heading.axis: "camera"`;
+  browsers do not say whether that frame uses magnetic or true north, so the reference
+  is `unknown`. The raw `alpha`/`beta`/`gamma` angles are stored as `tilt` in both cases,
+  with the screen orientation angle as `tilt.screenAngle`. Manual entries use
+  `heading.axis: "camera"`.
 - **GPS** is attached to a photo only if the fix arrived within the last 10 seconds, or
   arrives within 4 seconds after the shutter. Otherwise the photo gets `gps: null` with
   status `timeout`. Nothing is carried over from an earlier photo.
-- **Live camera resolution** is whatever the browser grants for a video stream; on iOS
-  this is lower than the sensor resolution. Use *Phone camera* for full-resolution files.
+- **Live camera resolution** is whatever the browser grants for a video stream. On iOS it
+  is reported to be lower than the sensor resolution (not yet verified on a real iPhone).
+  Use *Phone camera* for full-resolution files.
 - **ZIP limits.** Archives are written without ZIP64: one part must stay below 4 GB.
   Choose a part size for larger sessions.
 - **3D models.** The viewer reads binary glTF (`.glb`), including meshopt compression.

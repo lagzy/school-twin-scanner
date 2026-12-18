@@ -91,6 +91,8 @@ export interface ExportPlan {
   session: Session;
   exportedAt: string;
   mode: ImageExportMode;
+  /** Manifest imageExport to declare when stored resized bytes must not be called original. */
+  declaredImageExport?: Manifest['imageExport'];
   areas: Area[];
   photos: PhotoMeta[];
   measurements: Measurement[];
@@ -108,6 +110,19 @@ export interface ExportEstimate {
   correctionPhotoBytes: number;
   measurements: number;
   corrections: number;
+}
+
+/** A part with more image data than this may exhaust memory on a phone. */
+export const LARGE_PART_IMAGE_BYTES = 200 * 1024 * 1024;
+
+/** True when one part could carry more than the safe image data (0 = one part without split). */
+export function partImageDataExceeds(
+  totalImageBytes: number,
+  maxPartBytes: number,
+  threshold = LARGE_PART_IMAGE_BYTES,
+): boolean {
+  if (totalImageBytes <= threshold) return false;
+  return maxPartBytes === 0 || maxPartBytes > threshold;
 }
 
 export function partFileName(sessionName: string, index: number, total: number): string {
@@ -210,9 +225,10 @@ function buildManifest(plan: ExportPlan, partIndex: number, total: number): Mani
     },
     part: { index: partIndex, total },
     imageExport:
-      plan.mode === 'resized'
+      plan.declaredImageExport ??
+      (plan.mode === 'resized'
         ? { mode: 'resized', maxLongEdgePx: RESIZE_LONG_EDGE_PX, jpegQuality: RESIZE_JPEG_QUALITY }
-        : { mode: 'original', maxLongEdgePx: null, jpegQuality: null },
+        : { mode: 'original', maxLongEdgePx: null, jpegQuality: null }),
     counts: {
       areas: plan.areas.length,
       photos: plan.photos.length,
@@ -399,6 +415,18 @@ export async function planExport(opts: ExportOptions): Promise<ExportPlan> {
     updatedAt: c.updatedAt,
     resolution: c.resolution,
   }));
+
+  const importedResized =
+    data.photos.some((p) => p.sourceImageExport === 'resized') ||
+    data.correctionPhotos.some((p) => p.sourceImageExport === 'resized');
+  if (opts.mode === 'original' && importedResized) {
+    // These bytes were already re-encoded by an earlier resized archive; never call them original.
+    plan.declaredImageExport = {
+      mode: 'resized',
+      maxLongEdgePx: RESIZE_LONG_EDGE_PX,
+      jpegQuality: RESIZE_JPEG_QUALITY,
+    };
+  }
 
   assignParts(plan, Math.max(0, opts.maxPartBytes));
   return plan;

@@ -10,8 +10,9 @@ function area(
   kind: AreaKind,
   parentId: string | null,
   map: MapRect | null = null,
+  notes = '',
 ): Area {
-  return { id, name, domain, kind, parentId, status: 'not_started', custom: false, notes: '', map };
+  return { id, name, domain, kind, parentId, status: 'not_started', custom: false, notes, map };
 }
 
 /** Seeded tree: School > Exterior > {…} and School > Interior > {…}. */
@@ -19,23 +20,35 @@ export function seedAreas(): Area[] {
   return [
     area('school', 'School', 'exterior', 'site', null),
     area('exterior', 'Exterior', 'exterior', 'site', 'school'),
-    area('main-building', 'Main Building', 'exterior', 'building', 'exterior', {
-      layer: 'site', x: 1, y: 1, w: 13, h: 8,
+    area(
+      'turnhalle',
+      'Turnhalle',
+      'exterior',
+      'building',
+      'exterior',
+      { layer: 'site', x: 8, y: 1, w: 10, h: 5 },
+      'Nur aussen scannen (innen wird saniert).',
+    ),
+    area('arena-school', 'Schulhaus Arena', 'exterior', 'building', 'exterior', {
+      layer: 'site', x: 9, y: 17, w: 12, h: 7,
     }),
-    area('secondary-building', 'Secondary Building', 'exterior', 'building', 'exterior', {
-      layer: 'site', x: 15, y: 1, w: 8, h: 6,
+    area('widmermatte-school', 'Schulhaus Widmermatte', 'exterior', 'building', 'exterior', {
+      layer: 'site', x: 17, y: 8, w: 6, h: 9,
     }),
-    area('playground', 'Playground', 'exterior', 'outdoor', 'exterior', {
-      layer: 'site', x: 1, y: 10, w: 13, h: 7,
+    area('arena-hall', 'Gemeindesaal Arena', 'exterior', 'building', 'exterior', {
+      layer: 'site', x: 2, y: 18, w: 6, h: 6,
+    }),
+    area('playground', 'Pausenplatz', 'exterior', 'outdoor', 'exterior', {
+      layer: 'site', x: 5, y: 7, w: 11, h: 9,
     }),
     area('parking', 'Parking', 'exterior', 'outdoor', 'exterior', {
-      layer: 'site', x: 15, y: 12, w: 8, h: 5,
+      layer: 'site', x: 19, y: 1, w: 5, h: 6,
     }),
     area('outdoor-areas', 'Outdoor Areas', 'exterior', 'outdoor', 'exterior', {
-      layer: 'site', x: 1, y: 18, w: 22, h: 5,
+      layer: 'site', x: 1, y: 25, w: 22, h: 4,
     }),
     area('roof', 'Roof', 'exterior', 'roof', 'exterior', {
-      layer: 'site', x: 15, y: 8, w: 8, h: 3,
+      layer: 'site', x: 21, y: 18, w: 3, h: 3,
     }),
     area('interior', 'Interior', 'interior', 'site', 'school'),
     area('ground-floor', 'Ground Floor', 'interior', 'floor', 'interior', {

@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addPhoto, getPhotoBlob, listPhotos, startSession } from '../src/lib/db';
-import { buildPart, partFileName, planExport } from '../src/lib/exportZip';
+import {
+  buildPart,
+  LARGE_PART_IMAGE_BYTES,
+  partFileName,
+  partImageDataExceeds,
+  planExport,
+} from '../src/lib/exportZip';
 import { importScanArchive, validateScanArchive } from '../src/lib/importZip';
 import { bytesOf, DEVICE_SAMPLE, randomBytes, resetDb } from './helpers';
 
@@ -39,6 +45,14 @@ async function buildParts(): Promise<{ parts: Blob[]; names: string[]; originals
 
 describe('split export', () => {
   beforeEach(resetDb);
+
+  it('warns when one part could carry more than the safe image data', () => {
+    expect(partImageDataExceeds(LARGE_PART_IMAGE_BYTES, 0)).toBe(false);
+    expect(partImageDataExceeds(LARGE_PART_IMAGE_BYTES + 1, 0)).toBe(true);
+    expect(partImageDataExceeds(LARGE_PART_IMAGE_BYTES * 3, 100 * 1024 * 1024)).toBe(false);
+    expect(partImageDataExceeds(LARGE_PART_IMAGE_BYTES * 3, 500 * 1024 * 1024)).toBe(true);
+    expect(partImageDataExceeds(LARGE_PART_IMAGE_BYTES * 3, 0)).toBe(true);
+  });
 
   it('names parts as in the contract', () => {
     expect(partFileName('School_Scan_Day_001', 1, 1)).toBe('School_Scan_Day_001.zip');

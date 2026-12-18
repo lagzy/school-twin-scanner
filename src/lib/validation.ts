@@ -9,6 +9,7 @@ import {
   CAPTURE_MODES,
   CORRECTION_STATUSES,
   FORMAT_MAJOR,
+  HEADING_AXES,
   HEADING_REFERENCES,
   MEASUREMENT_ORIGINS,
   PROGRESS_FORMAT,
@@ -35,6 +36,7 @@ import {
 
 export const SESSION_NAME_RE = /^[A-Za-z0-9_-]{1,80}$/;
 export const AREA_ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const RECORD_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export const SHA256_RE = /^[0-9a-f]{64}$/;
 
 export type ArchiveErrorCode =
@@ -73,6 +75,11 @@ export function isValidSessionName(name: string): boolean {
 
 export function isValidAreaId(id: string): boolean {
   return AREA_ID_RE.test(id);
+}
+
+/** Ids of areas, photos, measurements, corrections, sessions and correction photos. */
+export function isValidRecordId(id: string): boolean {
+  return RECORD_ID_RE.test(id);
 }
 
 /** Contract §2: `/` separators, relative, no `..`, no drive letter, no leading `/`. */
@@ -173,7 +180,7 @@ function parseMapRect(v: unknown, where: string): MapRect | null {
 export function parseArea(v: unknown, where = 'areas.json'): Area {
   const o = asRec(v, where);
   const id = str(o, 'id', where);
-  if (!isValidAreaId(id)) fail(where, `area id "${id}" is not a valid slug`);
+  if (!isValidAreaId(id) || !isValidRecordId(id)) fail(where, `area id "${id}" is not a valid id`);
   return {
     id,
     name: str(o, 'name', where),
@@ -203,23 +210,27 @@ function parseGps(v: unknown, where: string): Gps | null {
 function parseHeading(v: unknown, where: string): Heading | null {
   if (v === null || v === undefined) return null;
   const o = asRec(v, where);
-  return {
+  const heading: Heading = {
     degrees: num(o, 'degrees', where),
     accuracyDeg: numOrNull(o, 'accuracyDeg', where),
     reference: oneOf(o, 'reference', HEADING_REFERENCES, where),
     source: oneOf(o, 'source', SOURCES, where),
   };
+  if (o.axis !== undefined) heading.axis = oneOf(o, 'axis', HEADING_AXES, where);
+  return heading;
 }
 
 function parseTilt(v: unknown, where: string): Tilt | null {
   if (v === null || v === undefined) return null;
   const o = asRec(v, where);
-  return {
+  const tilt: Tilt = {
     alpha: numOrNull(o, 'alpha', where),
     beta: numOrNull(o, 'beta', where),
     gamma: numOrNull(o, 'gamma', where),
     source: oneOf(o, 'source', SOURCES, where),
   };
+  if (o.screenAngle !== undefined) tilt.screenAngle = numOrNull(o, 'screenAngle', where);
+  return tilt;
 }
 
 export function parsePhoto(v: unknown, where = 'photos.json'): PhotoMeta {
@@ -230,9 +241,13 @@ export function parsePhoto(v: unknown, where = 'photos.json'): PhotoMeta {
   if (!isSafeEntryPath(path)) fail(where, `unsafe photo path "${path}"`);
   const sha256 = str(o, 'sha256', where);
   if (!SHA256_RE.test(sha256)) fail(where, '"sha256" must be 64 lower-case hex digits');
+  const id = str(o, 'id', where);
+  if (!isValidRecordId(id)) fail(where, `photo id "${id}" is not a valid id`);
+  const sessionId = str(o, 'sessionId', where);
+  if (!isValidRecordId(sessionId)) fail(where, `session id "${sessionId}" is not a valid id`);
   return {
-    id: str(o, 'id', where),
-    sessionId: str(o, 'sessionId', where),
+    id,
+    sessionId,
     areaId: str(o, 'areaId', where),
     path,
     mime: str(o, 'mime', where),
@@ -259,8 +274,10 @@ export function parsePhoto(v: unknown, where = 'photos.json'): PhotoMeta {
 
 export function parseMeasurement(v: unknown, where = 'measurements.json'): Measurement {
   const o = asRec(v, where);
+  const id = str(o, 'id', where);
+  if (!isValidRecordId(id)) fail(where, `measurement id "${id}" is not a valid id`);
   return {
-    id: str(o, 'id', where),
+    id,
     sessionId: strOrNull(o, 'sessionId', where),
     areaId: str(o, 'areaId', where),
     objectLabel: strOr(o, 'objectLabel', ''),
@@ -280,8 +297,10 @@ export function parseCorrection(v: unknown, where = 'corrections.json'): Correct
   for (const p of photoPaths) {
     if (!isSafeEntryPath(p)) fail(where, `unsafe correction photo path "${p}"`);
   }
+  const id = str(o, 'id', where);
+  if (!isValidRecordId(id)) fail(where, `correction id "${id}" is not a valid id`);
   return {
-    id: str(o, 'id', where),
+    id,
     areaId: str(o, 'areaId', where),
     objectLabel: strOr(o, 'objectLabel', ''),
     text: str(o, 'text', where),
@@ -298,9 +317,11 @@ function parseSession(v: unknown, where: string): Session {
   const o = asRec(v, where);
   const name = str(o, 'name', where);
   if (!isValidSessionName(name)) fail(where, `session name "${name}" is not allowed`);
+  const id = str(o, 'id', where);
+  if (!isValidRecordId(id)) fail(where, `session id "${id}" is not a valid id`);
   const device = asRec(o.device ?? {}, where);
   return {
-    id: str(o, 'id', where),
+    id,
     name,
     dayNumber: num(o, 'dayNumber', where),
     startedAt: str(o, 'startedAt', where),
@@ -318,7 +339,9 @@ function parsePhotoIndexEntry(v: unknown, where: string): PhotoIndexEntry {
   if (!SHA256_RE.test(sha256)) fail(where, 'photoIndex "sha256" must be 64 lower-case hex digits');
   const part = num(o, 'part', where);
   if (!Number.isInteger(part) || part < 1) fail(where, 'photoIndex "part" must be a positive integer');
-  return { id: str(o, 'id', where), path, bytes: num(o, 'bytes', where), sha256, part };
+  const id = str(o, 'id', where);
+  if (!isValidRecordId(id)) fail(where, `photoIndex id "${id}" is not a valid id`);
+  return { id, path, bytes: num(o, 'bytes', where), sha256, part };
 }
 
 /**

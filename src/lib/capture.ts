@@ -67,21 +67,44 @@ interface ImageCaptureLike {
 }
 type ImageCaptureCtor = new (track: MediaStreamTrack) => ImageCaptureLike;
 
+/** How long a single `takePhoto()` call may take before the video frame is used instead. */
+export const TAKE_PHOTO_TIMEOUT_MS = 3_000;
+
+/** The in-flight native `takePhoto()` call, so overlapping shutter presses never start a second one. */
+let activeTakePhoto: Promise<Blob | null> | null = null;
+
 /**
- * One still from the running camera. Chromium's ImageCapture gives a full sensor photo;
- * everywhere else (Safari) the current video frame is encoded as JPEG.
+ * One still from the running camera. `ImageCapture.takePhoto()` (Chromium and Safari 18.4+)
+ * gives a full sensor photo when it answers in time; older Safari and a hung call fall back
+ * to encoding the current video frame as JPEG. Only one `takePhoto()` runs at a time.
  */
 export async function grabPhoto(stream: MediaStream, video: HTMLVideoElement): Promise<Blob> {
   const track = stream.getVideoTracks()[0];
-  // Chromium-only API, not part of lib.dom.
+  // Not part of lib.dom; available in Chromium and Safari 18.4+.
   const ImageCapture: ImageCaptureCtor | undefined = Reflect.get(globalThis, 'ImageCapture');
   if (track && ImageCapture) {
-    try {
-      const photo = await new ImageCapture(track).takePhoto();
-      if (photo.size > 0) return photo;
-    } catch {
-      // fall back to the video frame
+    const current = activeTakePhoto;
+    if (current === null) {
+      const started: Promise<Blob | null> = (async () => {
+        try {
+          return await new ImageCapture(track).takePhoto();
+        } catch {
+          return null;
+        }
+      })();
+      activeTakePhoto = started;
+      void started.finally(() => {
+        if (activeTakePhoto === started) activeTakePhoto = null;
+      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), TAKE_PHOTO_TIMEOUT_MS);
+      });
+      const photo = await Promise.race([started, timeout]);
+      clearTimeout(timer);
+      if (photo !== null && photo.size > 0) return photo;
     }
+    // Another takePhoto() is still running: use the current video frame instead.
   }
   const width = video.videoWidth;
   const height = video.videoHeight;

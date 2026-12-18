@@ -17,6 +17,7 @@ export const de: Record<keyof typeof en, string> = {
   'common.delete': 'Löschen',
   'common.notes': 'Notizen',
   'common.photoCount': '{n} Fotos',
+  'common.reload': 'Neu laden',
   'common.save': 'Speichern',
   'common.saved': 'Gespeichert',
 
@@ -44,8 +45,10 @@ export const de: Record<keyof typeof en, string> = {
 
   'area.school': 'Schule',
   'area.exterior': 'Aussen',
-  'area.main-building': 'Hauptgebäude',
-  'area.secondary-building': 'Nebengebäude',
+  'area.turnhalle': 'Turnhalle',
+  'area.arena-school': 'Schulhaus Arena',
+  'area.widmermatte-school': 'Schulhaus Widmermatte',
+  'area.arena-hall': 'Gemeindesaal Arena',
   'area.playground': 'Pausenplatz',
   'area.parking': 'Parkplatz',
   'area.outdoor-areas': 'Aussenanlagen',
@@ -125,6 +128,7 @@ export const de: Record<keyof typeof en, string> = {
   'scan.endHint': 'Eine beendete Sitzung kann weiterhin angesehen und exportiert werden.',
   'scan.ended': 'Beendet',
   'scan.export': 'Diese Sitzung exportieren',
+  'scan.importFailed': '{failed} von {total} Dateien konnten nicht gelesen werden. Die übrigen wurden gespeichert.',
   'scan.library': 'Aus Mediathek',
   'scan.libraryHint': 'Mehrere Dateien, keine Sensordaten',
   'scan.live': 'Live-Kamera',
@@ -162,6 +166,7 @@ export const de: Record<keyof typeof en, string> = {
   'sensor.waiting': 'Warte auf Signal …',
 
   'cam.fallback': 'Stattdessen kann «Handy-Kamera» verwendet werden.',
+  'cam.notReady': 'Die Kamera liefert kein Live-Bild. Einen Moment warten und nochmals versuchen.',
   'cam.saving': '{n} werden gespeichert',
   'cam.shutter': 'Foto aufnehmen',
   'cam.taken': '{n} aufgenommen',
@@ -308,6 +313,8 @@ export const de: Record<keyof typeof en, string> = {
   'export.download': 'Datei sichern',
   'export.exportedAt': 'Exportzeit {date}',
   'export.keepHint': 'Die Fotos bleiben nach dem Export in der App.',
+  'export.largePartWarning':
+    'Ein Teil würde mehr als 200 MB Bilddaten enthalten. Eine kleinere Höchstgrösse pro Datei oder verkleinerte Bilder wählen, damit der Speicher auf dem Handy nicht überläuft.',
   'export.noSessions': 'Es gibt noch keine Sitzung zum Exportieren.',
   'export.note': 'Hinweis',
   'export.originalHint': 'Dateien genau wie aufgenommen.',
@@ -382,7 +389,7 @@ export const de: Record<keyof typeof en, string> = {
   'settings.theme.system': 'System',
   'settings.theme.light': 'Hell',
   'settings.theme.dark': 'Dunkel',
-  'settings.updateHint': 'Updates werden installiert, wenn die App das nächste Mal ganz geschlossen und wieder geöffnet wird.',
+  'settings.updateHint': 'Ein Update wird erst aktiv, nachdem die App ganz geschlossen und zweimal geöffnet wurde.',
 
   'err.area_in_use': 'Der Bereich wird noch verwendet. Zuerst seine Fotos, Messungen, Korrekturen und Unterbereiche entfernen.',
   'err.area_protected': 'Eingebaute Bereiche lassen sich nicht löschen.',
@@ -394,6 +401,7 @@ export const de: Record<keyof typeof en, string> = {
   'err.too_large': 'Der Export ist zu gross für eine einzige ZIP-Datei. Eine Höchstgrösse pro Datei wählen.',
   'err.invalid_state': 'Das ist im Moment nicht möglich.',
   'err.corrupt': 'Gespeicherte Bilddaten sind beschädigt und lassen sich nicht exportieren.',
+  'err.dbOpen': 'Die lokale Datenbank konnte nicht geöffnet werden. App neu laden und nochmals versuchen.',
 
   'archive.not_zip': 'Die Datei ist kein lesbares ZIP-Archiv.',
   'archive.unsupported_zip': 'Diese Art von ZIP-Datei wird nicht unterstützt (ZIP64 oder verschlüsselt).',
