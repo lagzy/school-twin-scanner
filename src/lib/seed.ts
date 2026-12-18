@@ -53,12 +53,15 @@ export function seedAreas(): Area[] {
       'exterior',
       'building',
       'exterior',
+      // The gym hall only (VECTOR25 15211927). The separate "Unterstand" shelter next
+      // to the parking (VECTOR25 15211846, GWR Schulstrasse 18.2, 2018) is not part of
+      // the Turnhalle and is not mapped (Vlad does not scan it).
       {
         layer: 'site',
         x: 8.26,
-        y: 2.45,
+        y: 5.01,
         w: 5.26,
-        h: 7.08,
+        h: 4.52,
         labelAt: [10.7, 7.1],
         points: [
           [
@@ -68,12 +71,6 @@ export function seedAreas(): Area[] {
             [10.32, 8.29],
             [9.85, 8.91],
             [8.26, 7.71],
-          ],
-          [
-            [12.03, 2.45],
-            [12.97, 3.11],
-            [11.59, 5.1],
-            [10.64, 4.44],
           ],
         ],
       },
@@ -128,11 +125,13 @@ export function seedAreas(): Area[] {
         ],
       ],
     }),
+    // Open yard between the buildings, including the inner courtyard between the
+    // Turnhalle and Widmermatte (shared edges with their footprints).
     area('playground', 'Pausenplatz', 'exterior', 'outdoor', 'exterior', {
       layer: 'site',
       x: 4.2,
       y: 7.71,
-      w: 5.65,
+      w: 7.75,
       h: 7.08,
       labelAt: [6.5, 10.4],
       points: [
@@ -144,6 +143,9 @@ export function seedAreas(): Area[] {
           [7.5, 7.75],
           [8.26, 7.71],
           [9.85, 8.91],
+          [10.32, 8.29],
+          [11.95, 9.53],
+          [11.39, 9.61],
           [9.19, 12.42],
           [9.64, 12.84],
           [8.05, 14.79],

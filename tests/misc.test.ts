@@ -214,8 +214,12 @@ describe('areas', () => {
         if (other.id !== s.id) expect(pointInShape(other, c), `${s.id} centre inside ${other.id}`).toBe(false);
       }
     }
-    // The Turnhalle outline is the main hall plus the white-roof hall next to the parking.
-    expect(shapes.find((s) => s.id === 'turnhalle')!.points).toHaveLength(2);
+    // The Turnhalle outline is the gym hall only; the shelter next to the parking is not mapped.
+    expect(shapes.find((s) => s.id === 'turnhalle')!.points).toHaveLength(1);
+    // The inner courtyard between Turnhalle and Widmermatte belongs to the Pausenplatz.
+    const playground = shapes.find((s) => s.id === 'playground')!;
+    expect(pointInShape(playground, { x: 10.54, y: 9.75 }), 'courtyard inside Pausenplatz').toBe(true);
+    expect(pointInShape(playground, { x: 11.8, y: 3.77 }), 'shelter spot not inside Pausenplatz').toBe(false);
     // Every label anchor of the seeded outlines lies inside its own shape.
     for (const s of shapes) {
       const at = s.labelAt ? { x: s.labelAt[0], y: s.labelAt[1] } : rectCenter(s);
