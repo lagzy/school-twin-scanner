@@ -46,8 +46,9 @@ Things to know:
   can be typed by hand per photo and are then marked `manual`.
 - **Measurements** and **3D corrections** with linked measurements and reference photos.
 - **Progress map**: an editable *schematic* map (not to scale) with layers, rotatable
-  shapes, a Status view and a photo **heat map** view, plus an optional local aerial photo
-  as background; the seeded shapes follow the real layout of the school grounds
+  shapes, a Status view and a photo **heat map** view; the site layer comes with a built-in
+  swisstopo aerial photo (© swisstopo, SWISSIMAGE) and seeded shapes aligned to it; a local
+  photo from the phone can replace it
   coloured by status, and a "what to photograph next" list.
 - **Dashboard**: totals, status counts, progress, storage usage.
 - **3D viewer** (three.js, loaded on demand) for `.glb` models from a progress pack or any

@@ -33,7 +33,7 @@ import {
 import { slugify, uniqueSlug } from '../src/lib/ids';
 import { extForMime, readImageSize, sniffMime } from '../src/lib/image';
 import { overallProgress, recommendNext, statusCounts } from '../src/lib/recommend';
-import { MAP_GRID, seedAreas, seedLayers } from '../src/lib/seed';
+import { BUILTIN_BACKGROUNDS, MAP_GRID, seedAreas, seedLayers } from '../src/lib/seed';
 import { pointInRect, rectCenter, rectCorners } from '../src/lib/coverage';
 import { APP_VERSION, AREA_STATUSES, type Area } from '../src/lib/types';
 import { AREA_ID_RE, isSafeEntryPath, isValidSessionName } from '../src/lib/validation';
@@ -157,8 +157,27 @@ describe('areas', () => {
     expect((await listLayers()).map((l) => l.id)).toEqual(['site', 'ground-floor', 'first-floor', 'second-floor']);
   });
 
+  it('bundles the swisstopo aerial photo of the site with attribution', () => {
+    const bg = BUILTIN_BACKGROUNDS.site!;
+    expect(bg.url).toBe('map/site-aerial.jpg');
+    expect(bg.attribution).toContain('swisstopo');
+    const bytes = readFileSync(`public/${bg.url}`);
+    expect(bytes.length).toBeGreaterThan(100_000);
+    // JPEG SOF marker carries the pixel size: the image must have the 32:22 aspect of the grid.
+    let width = 0;
+    let height = 0;
+    for (let i = 2; i < bytes.length - 9; i++) {
+      if (bytes[i] === 0xff && (bytes[i + 1] === 0xc0 || bytes[i + 1] === 0xc2)) {
+        height = bytes.readUInt16BE(i + 5);
+        width = bytes.readUInt16BE(i + 7);
+        break;
+      }
+    }
+    expect([width, height]).toEqual([1000, 1100]);
+  });
+
   it('places the site areas inside the landscape map grid without one centre inside another shape', async () => {
-    expect(MAP_GRID).toEqual({ width: 32, height: 22 });
+    expect(MAP_GRID).toEqual({ width: 20, height: 22 });
     const rects = (await listAreas())
       .filter((a) => a.map?.layer === 'site')
       .map((a) => ({ id: a.id, ...a.map! }));

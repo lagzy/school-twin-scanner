@@ -357,6 +357,18 @@ def scan_and_export(browser, url: str, photos: list[bytes], reference: bytes) ->
     tid(page, "tab-map").click()
     expect(tid(page, "map-disclaimer")).to_contain_text("not to scale")
     expect(tid(page, "map-legend").locator("li")).to_have_count(9)
+    # The site layer comes with the bundled swisstopo aerial photo and its attribution.
+    bg = tid(page, "map-bg-image")
+    expect(bg).to_be_visible()
+    bg_href = bg.get_attribute("href") or ""
+    check("map/site-aerial.jpg" in bg_href, f"built-in aerial photo of the site is shown ({bg_href})")
+    expect(tid(page, "map-attribution")).to_contain_text("swisstopo")
+    loaded = page.evaluate(
+        "() => new Promise((res) => { const im = new Image(); im.onload = () => res(im.naturalWidth + 'x' + im.naturalHeight);"
+        " im.onerror = () => res('error'); im.src = document.querySelector('[data-testid=map-bg-image]').getAttribute('href'); })"
+    )
+    check(loaded == "1000x1100", f"built-in aerial photo loads ({loaded})")
+    check(True, "built-in aerial photo with attribution is shown on the site map")
     rect = tid(page, "map-area-playground").locator("rect").first
     before = float(rect.get_attribute("x"))
     tid(page, "map-edit").click()
@@ -370,9 +382,9 @@ def scan_and_export(browser, url: str, photos: list[bytes], reference: bytes) ->
     check(after > before, f"map rectangle moved on the grid by dragging ({before} -> {after})")
     # The seeded Pausenplatz is rotated like the aerial photo; the ±5° buttons turn it.
     group = tid(page, "map-area-playground").locator("g").first
-    expect(group).to_have_attribute("transform", re.compile(r"^rotate\(-52 "))
+    expect(group).to_have_attribute("transform", re.compile(r"^rotate\(-49 "))
     tid(page, "map-rotate-right").click()
-    expect(group).to_have_attribute("transform", re.compile(r"^rotate\(-47 "))
+    expect(group).to_have_attribute("transform", re.compile(r"^rotate\(-44 "))
     tid(page, "map-rotate-reset").click()
     expect(group).not_to_have_attribute("transform", re.compile(r"rotate"))
     check(True, "rotated map shape turns by ±5° and resets to 0°")

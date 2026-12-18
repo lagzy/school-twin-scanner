@@ -257,6 +257,10 @@ export const de: Record<keyof typeof en, string> = {
   'map.backgroundRemove': 'Entfernen',
   'map.backgroundReplace': 'Bild ersetzen',
   'map.backgroundTip': 'Tipp: Luftbild des Areals als Hintergrund wählen. Es bleibt nur auf diesem Gerät.',
+  'map.backgroundBuiltInHint':
+    'Eingebaut ist ein Luftbild von swisstopo (© swisstopo, SWISSIMAGE). Ein eigenes Bild ersetzt es und bleibt nur auf diesem Gerät.',
+  'map.backgroundOwn': 'Eigenes Bild wählen',
+  'map.backgroundReset': 'Eingebautes Luftbild',
   'map.disclaimer':
     'Schematische Karte, nicht massstäblich. Mit einem Luftbild als Hintergrund siehst du die echte Lage; die Formen zeigen den Fortschritt.',
   'map.edit': 'Karte bearbeiten',

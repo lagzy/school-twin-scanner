@@ -256,6 +256,10 @@ export const en = {
   'map.backgroundRemove': 'Remove',
   'map.backgroundReplace': 'Replace image',
   'map.backgroundTip': 'Tip: choose an aerial photo of the site as background. It stays on this device only.',
+  'map.backgroundBuiltInHint':
+    'Built in is an aerial photo by swisstopo (© swisstopo, SWISSIMAGE). Your own image replaces it and stays on this device only.',
+  'map.backgroundOwn': 'Choose own image',
+  'map.backgroundReset': 'Built-in aerial',
   'map.disclaimer':
     'Schematic map, not to scale. Pick an aerial photo as background to see the real layout; the shapes show progress.',
   'map.edit': 'Edit map',

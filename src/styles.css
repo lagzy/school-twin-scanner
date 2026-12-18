@@ -1150,6 +1150,10 @@ label.row {
   stroke-linejoin: round;
 }
 
+.map-label.small {
+  font-size: 8px;
+}
+
 .map-sub {
   fill: #0b1118;
   font-size: 7px;
@@ -1158,6 +1162,10 @@ label.row {
   stroke: rgba(255, 255, 255, 0.78);
   stroke-width: 2px;
   stroke-linejoin: round;
+}
+
+.map-sub.small {
+  font-size: 6.5px;
 }
 
 .map-handle {

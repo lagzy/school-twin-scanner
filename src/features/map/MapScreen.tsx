@@ -21,7 +21,7 @@ import {
 } from '../../lib/db';
 import { blobBytes, bytesToBlob } from '../../lib/hash';
 import { recommendNext } from '../../lib/recommend';
-import { MAP_GRID } from '../../lib/seed';
+import { BUILTIN_BACKGROUNDS, MAP_GRID, MAP_SHORT_LABELS } from '../../lib/seed';
 import { AREA_STATUSES, ROOT_AREA_IDS, type Area, type MapLayer, type MapRect } from '../../lib/types';
 
 const MIN_SIZE = 2;
@@ -110,6 +110,19 @@ function fitLabel(label: string, width: number): string {
   return label.length <= max ? label : `${label.slice(0, max - 1)}…`;
 }
 
+/** Splits a label into at most two lines that fit `width` drawing units, else truncates. */
+function labelLines(label: string, width: number): string[] {
+  const max = Math.max(3, Math.floor((width + 20) / 4.3));
+  if (label.length <= max) return [label];
+  const words = label.split(' ');
+  if (words.length > 1) {
+    const first = words[0]!;
+    const rest = words.slice(1).join(' ');
+    if (first.length <= max && rest.length <= max) return [first, rest];
+  }
+  return [`${label.slice(0, max - 1)}…`];
+}
+
 function MapCanvas({
   layer,
   areas,
@@ -131,6 +144,9 @@ function MapCanvas({
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const background = useObjectUrl(layer.background);
+  // A custom image from the phone replaces the bundled aerial photo of this layer.
+  const builtIn = BUILTIN_BACKGROUNDS[layer.id];
+  const backgroundUrl = background ?? (builtIn ? `${import.meta.env.BASE_URL}${builtIn.url}` : null);
 
   const toGrid = (e: ReactPointerEvent): { x: number; y: number } => {
     const box = svgRef.current!.getBoundingClientRect();
@@ -171,7 +187,7 @@ function MapCanvas({
   const placed = areas.filter((a) => a.map?.layer === layer.id);
   const width = MAP_GRID.width * U;
   const height = MAP_GRID.height * U;
-  const svgClass = `${editing ? 'map editing' : 'map'}${background ? ' has-bg' : ''}`;
+  const svgClass = `${editing ? 'map editing' : 'map'}${backgroundUrl ? ' has-bg' : ''}`;
 
   return (
     <svg
@@ -192,13 +208,14 @@ function MapCanvas({
         </pattern>
       </defs>
       <rect width={width} height={height} className="map-bg" />
-      {background ? (
+      {backgroundUrl ? (
         <image
-          href={background}
+          href={backgroundUrl}
           width={width}
           height={height}
           preserveAspectRatio="xMidYMid meet"
           opacity={mode === 'heat' ? 0.9 : 0.72}
+          data-testid="map-bg-image"
         />
       ) : null}
       <rect width={width} height={height} fill="url(#map-grid)" />
@@ -213,6 +230,9 @@ function MapCanvas({
         const cy = y + h / 2;
         const rot = r.rot ?? 0;
         const n = counts[area.id] ?? 0;
+        const lines = labelLines(MAP_SHORT_LABELS[area.id] ?? areaName(area), w - 4);
+        // Small shapes keep the photo count in the heat map (where it is the number that matters).
+        const showSub = r.h >= 2;
         const fill =
           mode === 'heat' ? heatColor(coverageFraction(n, area.kind)) : `var(--st-${area.status})`;
         return (
@@ -250,14 +270,16 @@ function MapCanvas({
                 </>
               ) : null}
             </g>
-            <text x={cx} y={cy - 0.5} textAnchor="middle" className="map-label">
-              {fitLabel(areaName(area), w - 4)}
+            <text x={cx} y={lines.length > 1 ? cy - (showSub ? 5.5 : 1.5) : cy - 0.5} textAnchor="middle" className={lines.length > 1 ? 'map-label small' : 'map-label'}>
+              {lines.map((line, i) => (
+                <tspan key={i} x={cx} dy={i === 0 ? 0 : 7.5}>
+                  {line}
+                </tspan>
+              ))}
             </text>
-            {r.h >= 2.5 ? (
-              <text x={cx} y={cy + 8.5} textAnchor="middle" className="map-sub">
-                {mode === 'heat'
-                  ? `${n}/${photoTarget(area.kind)}`
-                  : fitLabel(t('common.photoCount', { n }), w - 4)}
+            {showSub ? (
+              <text x={cx} y={lines.length > 1 ? cy + 9.5 : cy + 8.5} textAnchor="middle" className={lines.length > 1 ? 'map-sub small' : 'map-sub'}>
+                {mode === 'heat' ? `${n}/${photoTarget(area.kind)}` : fitLabel(t('common.photoCount', { n }), w - 4)}
               </text>
             ) : null}
           </g>
@@ -273,6 +295,7 @@ function LayerSheet({ layer, onClose }: { layer: MapLayer; onClose: () => void }
   const [name, setName] = useState(layer.name);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const builtIn = BUILTIN_BACKGROUNDS[layer.id];
 
   const run = async (action: () => Promise<unknown>, close = false): Promise<void> => {
     try {
@@ -299,7 +322,7 @@ function LayerSheet({ layer, onClose }: { layer: MapLayer; onClose: () => void }
         </button>
         <div className="field">
           <span className="field-label">{t('map.background')}</span>
-          <span className="field-hint">{t('map.backgroundHint')}</span>
+          <span className="field-hint">{builtIn ? t('map.backgroundBuiltInHint') : t('map.backgroundHint')}</span>
           <input
             ref={fileInput}
             className="visually-hidden"
@@ -318,14 +341,16 @@ function LayerSheet({ layer, onClose }: { layer: MapLayer; onClose: () => void }
             <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
               {layer.background ? t('map.backgroundReplace') : t('map.backgroundChoose')}
             </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!layer.background}
-              onClick={() => void run(() => updateLayer(layer.id, { background: null }))}
-            >
-              {t('map.backgroundRemove')}
-            </button>
+            {layer.background ? (
+              <button
+                type="button"
+                className="btn"
+                data-testid="layer-background-remove"
+                onClick={() => void run(() => updateLayer(layer.id, { background: null }))}
+              >
+                {builtIn ? t('map.backgroundReset') : t('map.backgroundRemove')}
+              </button>
+            ) : null}
           </div>
         </div>
         {error ? <Notice kind="error">{error}</Notice> : null}
@@ -353,6 +378,8 @@ export function MapScreen() {
   const [mode, setMode] = useState<MapMode>('status');
 
   const layer = layers?.find((l) => l.id === layerId) ?? layers?.[0];
+  const builtIn = layer ? BUILTIN_BACKGROUNDS[layer.id] : undefined;
+  const showsBuiltIn = layer !== undefined && layer.background === null && builtIn !== undefined;
   useEffect(() => {
     setSelected(null);
   }, [layerId, editing]);
@@ -461,7 +488,15 @@ export function MapScreen() {
         />
       </div>
       <p className="hint">{editing ? t('map.editHint') : t('map.viewHint')}</p>
-      {!layer.background ? (
+      {showsBuiltIn && builtIn ? (
+        <p className="hint map-bg-tip" data-testid="map-background-tip">
+          <span data-testid="map-attribution">{builtIn.attribution}</span>
+          <button type="button" className="btn small" data-testid="map-background-open" onClick={() => setSheet('layer')}>
+            {t('map.backgroundOwn')}
+          </button>
+        </p>
+      ) : null}
+      {!layer.background && !builtIn ? (
         <p className="hint map-bg-tip" data-testid="map-background-tip">
           <span>{t('map.backgroundTip')}</span>
           <button type="button" className="btn small" data-testid="map-background-open" onClick={() => setSheet('layer')}>
