@@ -4,6 +4,12 @@ import { Icon } from '../../components/icons';
 import { navigate } from '../../components/router';
 import { ConfirmButton, Field, Notice, Screen, Sheet, StatusChip, useErrorText } from '../../components/ui';
 import {
+  coverageFraction,
+  heatColor,
+  normalizeDegrees,
+  photoTarget,
+} from '../../lib/coverage';
+import {
   addLayer,
   deleteLayer,
   getRecommendations,
@@ -22,10 +28,11 @@ const MIN_SIZE = 2;
 /** Drawing units per grid unit, so text sizes stay well above one unit. */
 const U = 10;
 const DEFAULT_SIZE = { w: 6, h: 4 };
+type MapMode = 'status' | 'heat';
 
 interface Drag {
   areaId: string;
-  mode: 'move' | 'resize';
+  mode: 'move' | 'resize' | 'rotate';
   /** Pointer position in grid units when the drag began. */
   startX: number;
   startY: number;
@@ -34,22 +41,55 @@ interface Drag {
 }
 
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
+const round1 = (v: number): number => Math.round(v * 10) / 10;
+
+/** Copy of a rectangle without a zero rotation (keeps stored records small). */
+function cleanRect(r: MapRect): MapRect {
+  const out: MapRect = { layer: r.layer, x: round1(r.x), y: round1(r.y), w: round1(r.w), h: round1(r.h) };
+  const rot = normalizeDegrees(r.rot ?? 0);
+  if (rot !== 0) out.rot = rot;
+  return out;
+}
 
 function dragged(d: Drag, x: number, y: number): MapRect {
-  const dx = Math.round(x - d.startX);
-  const dy = Math.round(y - d.startY);
+  const dx = x - d.startX;
+  const dy = y - d.startY;
+  const rot = d.origin.rot ?? 0;
+  if (d.mode === 'rotate') {
+    const cx = d.origin.x + d.origin.w / 2;
+    const cy = d.origin.y + d.origin.h / 2;
+    const angle = (Math.atan2(y - cy, x - cx) * 180) / Math.PI + 90;
+    return cleanRect({ ...d.origin, rot: normalizeDegrees(angle) });
+  }
   if (d.mode === 'move') {
+    const rdx = Math.round(dx);
+    const rdy = Math.round(dy);
     return {
       ...d.origin,
-      x: clamp(d.origin.x + dx, 0, MAP_GRID.width - d.origin.w),
-      y: clamp(d.origin.y + dy, 0, MAP_GRID.height - d.origin.h),
+      x: clamp(d.origin.x + rdx, 0, MAP_GRID.width - d.origin.w),
+      y: clamp(d.origin.y + rdy, 0, MAP_GRID.height - d.origin.h),
     };
   }
-  return {
-    ...d.origin,
-    w: clamp(d.origin.w + dx, MIN_SIZE, MAP_GRID.width - d.origin.x),
-    h: clamp(d.origin.h + dy, MIN_SIZE, MAP_GRID.height - d.origin.y),
-  };
+  if (rot === 0) {
+    return {
+      ...d.origin,
+      w: clamp(d.origin.w + Math.round(dx), MIN_SIZE, MAP_GRID.width - d.origin.x),
+      h: clamp(d.origin.h + Math.round(dy), MIN_SIZE, MAP_GRID.height - d.origin.y),
+    };
+  }
+  // Rotated rectangle: resize around its centre along its own axes.
+  const a = (rot * Math.PI) / 180;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const lx = dx * ca + dy * sa;
+  const ly = -dx * sa + dy * ca;
+  const cx = d.origin.x + d.origin.w / 2;
+  const cy = d.origin.y + d.origin.h / 2;
+  const maxW = 2 * Math.min(cx, MAP_GRID.width - cx);
+  const maxH = 2 * Math.min(cy, MAP_GRID.height - cy);
+  const w = clamp(d.origin.w + lx, MIN_SIZE, maxW);
+  const h = clamp(d.origin.h + ly, MIN_SIZE, maxH);
+  return { ...d.origin, x: round1(cx - w / 2), y: round1(cy - h / 2), w: round1(w), h: round1(h) };
 }
 
 /** First free spot for a new rectangle, scanning rows; falls back to the top-left corner. */
@@ -66,7 +106,7 @@ function freeSpot(placed: MapRect[]): { x: number; y: number } {
 
 /** Shortens a label to what fits `width` drawing units at the label font size. */
 function fitLabel(label: string, width: number): string {
-  const max = Math.max(2, Math.floor(width / 5));
+  const max = Math.max(3, Math.floor((width + 20) / 4.3));
   return label.length <= max ? label : `${label.slice(0, max - 1)}…`;
 }
 
@@ -76,6 +116,7 @@ function MapCanvas({
   counts,
   editing,
   selected,
+  mode,
   onSelect,
 }: {
   layer: MapLayer;
@@ -83,6 +124,7 @@ function MapCanvas({
   counts: Record<string, number>;
   editing: boolean;
   selected: string | null;
+  mode: MapMode;
   onSelect: (areaId: string | null) => void;
 }) {
   const { t, areaName } = useApp();
@@ -98,13 +140,13 @@ function MapCanvas({
     };
   };
 
-  const begin = (e: ReactPointerEvent, area: Area, mode: Drag['mode']): void => {
+  const begin = (e: ReactPointerEvent, area: Area, dragMode: Drag['mode']): void => {
     if (!editing || !area.map) return;
     e.stopPropagation();
     svgRef.current?.setPointerCapture(e.pointerId);
     const p = toGrid(e);
     onSelect(area.id);
-    setDrag({ areaId: area.id, mode, startX: p.x, startY: p.y, origin: area.map, current: area.map });
+    setDrag({ areaId: area.id, mode: dragMode, startX: p.x, startY: p.y, origin: area.map, current: area.map });
   };
 
   const move = (e: ReactPointerEvent): void => {
@@ -117,19 +159,24 @@ function MapCanvas({
     if (!drag) return;
     const { areaId, origin, current } = drag;
     setDrag(null);
-    if (current.x !== origin.x || current.y !== origin.y || current.w !== origin.w || current.h !== origin.h) {
-      void updateArea(areaId, { map: current });
-    }
+    const changed =
+      current.x !== origin.x ||
+      current.y !== origin.y ||
+      current.w !== origin.w ||
+      current.h !== origin.h ||
+      (current.rot ?? 0) !== (origin.rot ?? 0);
+    if (changed) void updateArea(areaId, { map: cleanRect(current) });
   };
 
   const placed = areas.filter((a) => a.map?.layer === layer.id);
   const width = MAP_GRID.width * U;
   const height = MAP_GRID.height * U;
+  const svgClass = `${editing ? 'map editing' : 'map'}${background ? ' has-bg' : ''}`;
 
   return (
     <svg
       ref={svgRef}
-      className={editing ? 'map editing' : 'map'}
+      className={svgClass}
       viewBox={`0 0 ${width} ${height}`}
       data-testid="map-canvas"
       role="img"
@@ -146,7 +193,13 @@ function MapCanvas({
       </defs>
       <rect width={width} height={height} className="map-bg" />
       {background ? (
-        <image href={background} width={width} height={height} preserveAspectRatio="xMidYMid meet" opacity="0.55" />
+        <image
+          href={background}
+          width={width}
+          height={height}
+          preserveAspectRatio="xMidYMid meet"
+          opacity={mode === 'heat' ? 0.9 : 0.72}
+        />
       ) : null}
       <rect width={width} height={height} fill="url(#map-grid)" />
       {placed.map((area) => {
@@ -156,6 +209,12 @@ function MapCanvas({
         const y = r.y * U;
         const w = r.w * U;
         const h = r.h * U;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const rot = r.rot ?? 0;
+        const n = counts[area.id] ?? 0;
+        const fill =
+          mode === 'heat' ? heatColor(coverageFraction(n, area.kind)) : `var(--st-${area.status})`;
         return (
           <g
             key={area.id}
@@ -166,29 +225,40 @@ function MapCanvas({
               if (!editing) navigate(`/areas/${encodeURIComponent(area.id)}`);
             }}
           >
-            <rect
-              x={x + 1}
-              y={y + 1}
-              width={w - 2}
-              height={h - 2}
-              rx="2.5"
-              className={isSelected ? 'map-rect selected' : 'map-rect'}
-              style={{ fill: `var(--st-${area.status})` }}
-            />
-            <text x={x + 4.5} y={y + 12} className="map-label">
-              {fitLabel(areaName(area), w - 7)}
+            <g transform={rot ? `rotate(${rot} ${cx} ${cy})` : undefined}>
+              <rect
+                x={x + 1}
+                y={y + 1}
+                width={Math.max(1, w - 2)}
+                height={Math.max(1, h - 2)}
+                rx="2.5"
+                className={isSelected ? 'map-rect selected' : 'map-rect'}
+                style={{ fill, fillOpacity: mode === 'heat' ? 0.62 : undefined }}
+              />
+              {isSelected ? (
+                <>
+                  <g onPointerDown={(e) => begin(e, area, 'resize')} data-testid={`map-resize-${area.id}`}>
+                    {/* Generous invisible hit area around the small visible handle. */}
+                    <rect x={x + w - 16} y={y + h - 16} width="22" height="22" fill="transparent" />
+                    <rect x={x + w - 9} y={y + h - 9} width="9" height="9" rx="1.5" className="map-handle" />
+                  </g>
+                  <g onPointerDown={(e) => begin(e, area, 'rotate')} data-testid={`map-rotate-handle-${area.id}`}>
+                    <line x1={cx} y1={y + 1} x2={cx} y2={y - 12} className="map-rotate-stem" />
+                    <circle cx={cx} cy={y - 15} r="11" fill="transparent" />
+                    <circle cx={cx} cy={y - 15} r="5" className="map-handle" />
+                  </g>
+                </>
+              ) : null}
+            </g>
+            <text x={cx} y={cy - 0.5} textAnchor="middle" className="map-label">
+              {fitLabel(areaName(area), w - 4)}
             </text>
-            {r.h >= 3 ? (
-              <text x={x + 4.5} y={y + 22} className="map-sub">
-                {fitLabel(t('common.photoCount', { n: counts[area.id] ?? 0 }), w - 7)}
+            {r.h >= 2.5 ? (
+              <text x={cx} y={cy + 8.5} textAnchor="middle" className="map-sub">
+                {mode === 'heat'
+                  ? `${n}/${photoTarget(area.kind)}`
+                  : fitLabel(t('common.photoCount', { n }), w - 4)}
               </text>
-            ) : null}
-            {isSelected ? (
-              <g onPointerDown={(e) => begin(e, area, 'resize')} data-testid={`map-resize-${area.id}`}>
-                {/* Generous invisible hit area around the small visible handle. */}
-                <rect x={x + w - 16} y={y + h - 16} width="22" height="22" fill="transparent" />
-                <rect x={x + w - 9} y={y + h - 9} width="9" height="9" rx="1.5" className="map-handle" />
-              </g>
             ) : null}
           </g>
         );
@@ -280,6 +350,7 @@ export function MapScreen() {
   const [sheet, setSheet] = useState<'layer' | 'new-layer' | null>(null);
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<MapMode>('status');
 
   const layer = layers?.find((l) => l.id === layerId) ?? layers?.[0];
   useEffect(() => {
@@ -298,6 +369,12 @@ export function MapScreen() {
     const taken = scannable.flatMap((a) => (a.map?.layer === layer.id ? [a.map] : []));
     void updateArea(area.id, { map: { layer: layer.id, ...freeSpot(taken), ...DEFAULT_SIZE } });
     setSelected(area.id);
+  };
+
+  const rotate = (area: Area, delta: number | null): void => {
+    if (!area.map) return;
+    const rot = delta === null ? 0 : normalizeDegrees((area.map.rot ?? 0) + delta);
+    void updateArea(area.id, { map: cleanRect({ ...area.map, rot }) });
   };
 
   const createLayer = async (): Promise<void> => {
@@ -351,10 +428,47 @@ export function MapScreen() {
         </button>
       </div>
 
+      <div className="map-mode" role="group" aria-label={t('map.mode')}>
+        <button
+          type="button"
+          className={mode === 'status' ? 'seg active' : 'seg'}
+          aria-pressed={mode === 'status'}
+          data-testid="map-mode-status"
+          onClick={() => setMode('status')}
+        >
+          {t('map.modeStatus')}
+        </button>
+        <button
+          type="button"
+          className={mode === 'heat' ? 'seg active' : 'seg'}
+          aria-pressed={mode === 'heat'}
+          data-testid="map-mode-heat"
+          onClick={() => setMode('heat')}
+        >
+          {t('map.modeHeat')}
+        </button>
+      </div>
+
       <div className="map-wrap card flush">
-        <MapCanvas layer={layer} areas={scannable} counts={counts} editing={editing} selected={selected} onSelect={setSelected} />
+        <MapCanvas
+          layer={layer}
+          areas={scannable}
+          counts={counts}
+          editing={editing}
+          selected={selected}
+          mode={mode}
+          onSelect={setSelected}
+        />
       </div>
       <p className="hint">{editing ? t('map.editHint') : t('map.viewHint')}</p>
+      {!layer.background ? (
+        <p className="hint map-bg-tip" data-testid="map-background-tip">
+          <span>{t('map.backgroundTip')}</span>
+          <button type="button" className="btn small" data-testid="map-background-open" onClick={() => setSheet('layer')}>
+            {t('map.backgroundChoose')}
+          </button>
+        </p>
+      ) : null}
 
       {editing ? (
         <section className="card" data-testid="map-tools">
@@ -375,6 +489,25 @@ export function MapScreen() {
               {t('map.unplace')}
             </button>
           </div>
+          {selectedArea && selectedArea.map ? (
+            <div className="btn-row map-rotate-tools" data-testid="map-rotate-tools">
+              <button type="button" className="btn small" data-testid="map-rotate-left" onClick={() => rotate(selectedArea, -5)}>
+                {t('map.rotateLeft')}
+              </button>
+              <button
+                type="button"
+                className="btn small"
+                data-testid="map-rotate-reset"
+                disabled={!selectedArea.map.rot}
+                onClick={() => rotate(selectedArea, null)}
+              >
+                {t('map.rotateReset')}
+              </button>
+              <button type="button" className="btn small" data-testid="map-rotate-right" onClick={() => rotate(selectedArea, 5)}>
+                {t('map.rotateRight')}
+              </button>
+            </div>
+          ) : null}
           <h2>{t('map.unplaced')}</h2>
           {unplaced.length === 0 ? (
             <p className="muted">{t('map.allPlaced')}</p>
@@ -395,13 +528,28 @@ export function MapScreen() {
 
       <section className="card">
         <h2>{t('map.legend')}</h2>
-        <ul className="legend" data-testid="map-legend">
-          {AREA_STATUSES.map((s) => (
-            <li key={s}>
-              <StatusChip status={s} />
-            </li>
-          ))}
-        </ul>
+        {mode === 'status' ? (
+          <ul className="legend" data-testid="map-legend">
+            {AREA_STATUSES.map((s) => (
+              <li key={s}>
+                <StatusChip status={s} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <>
+            <div className="heat-legend" data-testid="map-legend-heat">
+              <span className="heat-end">{t('map.heatLow')}</span>
+              <span className="heat-bar" aria-hidden="true">
+                {[0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map((f) => (
+                  <span key={f} style={{ background: heatColor(f) }} />
+                ))}
+              </span>
+              <span className="heat-end">{t('map.heatHigh')}</span>
+            </div>
+            <p className="hint">{t('map.heatHint')}</p>
+          </>
+        )}
       </section>
 
       <section className="card">

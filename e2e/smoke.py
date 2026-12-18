@@ -32,6 +32,7 @@ import http.server
 import io
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -367,10 +368,24 @@ def scan_and_export(browser, url: str, photos: list[bytes], reference: bytes) ->
     expect(rect).not_to_have_attribute("x", str(before).rstrip("0").rstrip("."))
     after = float(rect.get_attribute("x"))
     check(after > before, f"map rectangle moved on the grid by dragging ({before} -> {after})")
+    # The seeded Pausenplatz is rotated like the aerial photo; the ±5° buttons turn it.
+    group = tid(page, "map-area-playground").locator("g").first
+    expect(group).to_have_attribute("transform", re.compile(r"^rotate\(-52 "))
+    tid(page, "map-rotate-right").click()
+    expect(group).to_have_attribute("transform", re.compile(r"^rotate\(-47 "))
+    tid(page, "map-rotate-reset").click()
+    expect(group).not_to_have_attribute("transform", re.compile(r"rotate"))
+    check(True, "rotated map shape turns by ±5° and resets to 0°")
     tid(page, "map-edit").click()
+    tid(page, "map-mode-heat").click()
+    expect(tid(page, "map-legend-heat")).to_be_visible()
+    heat_style = tid(page, "map-area-arena-school").locator("rect").first.get_attribute("style") or ""
+    check("fill:" in heat_style and "fill-opacity: 0.62" in heat_style, f"heat map colours an area by photo coverage ({heat_style})")
+    tid(page, "map-mode-status").click()
+    expect(tid(page, "map-legend").locator("li")).to_have_count(9)
     tid(page, "map-area-arena-school").click()
     expect(page.locator("h1")).to_have_text("Schulhaus Arena")
-    check(True, "legend lists nine statuses; tapping a map area opens it")
+    check(True, "legend lists nine statuses; heat map toggle works; tapping a map area opens it")
 
     print("5. export")
     page.goto(url + "#/export")

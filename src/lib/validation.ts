@@ -168,13 +168,15 @@ const SOURCES: readonly ValueSource[] = ['device', 'manual'];
 function parseMapRect(v: unknown, where: string): MapRect | null {
   if (v === null || v === undefined) return null;
   const o = asRec(v, where);
-  return {
+  const rect: MapRect = {
     layer: str(o, 'layer', where),
     x: num(o, 'x', where),
     y: num(o, 'y', where),
     w: num(o, 'w', where),
     h: num(o, 'h', where),
   };
+  if (o.rot !== undefined && o.rot !== null) rect.rot = num(o, 'rot', where);
+  return rect;
 }
 
 export function parseArea(v: unknown, where = 'areas.json'): Area {

@@ -22,7 +22,7 @@ An area is one scannable unit (building exterior, playground, floor, room, hallw
 | `status` | status enum (below) | |
 | `custom` | boolean | `true` when created by the user in the app |
 | `notes` | string | |
-| `map` | `{ "layer": string, "x": number, "y": number, "w": number, "h": number }` \| null | schematic map rectangle, grid units, not geographic |
+| `map` | `{ "layer": string, "x": number, "y": number, "w": number, "h": number, "rot"?: number }` \| null | schematic map rectangle, grid units, not geographic; optional `rot` = rotation in degrees clockwise around the centre (absent = 0), added in 1.1.0 |
 
 Status enum (same strings everywhere):
 

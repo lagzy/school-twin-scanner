@@ -110,14 +110,26 @@ short text) arrives with the next progress pack.
 
 ## 7. Progress map
 
-The map is a **schematic drawing, not to scale**. Each rectangle is an area, coloured by
-its status; the legend is below the map.
+The map is a **schematic drawing, not to scale**. Each shape is an area. The seeded shapes
+of the site follow the real layout of the school grounds (north up, some rotated like the
+buildings), so they sit on the buildings when you use an aerial photo as background.
 
-- Tap a rectangle to open the area.
-- Tap the **pencil** to arrange the map: drag rectangles, select one and drag its corner
-  handle to resize, **Place** areas that are not on the map yet, **Remove from map**.
-- Layers: *Site* and one per floor. Add your own with **+**. Under **Layer settings** you
-  can pick a background image from the phone; it stays on the phone and is never exported.
+- **Two views**, switch with the **Status / Heat map** buttons above the map:
+  - *Status*: colour = area status (nine colours, legend below the map).
+  - *Heat map*: colour = how many photos the area has compared with the target for this
+    kind of area (building 40, outdoor 30, room 20, roof / hallway / staircase 15,
+    custom 20): grey = none, red-orange = few, yellow = about half, green = enough. The
+    number under the name is `photos / target`. Only decodable, non-duplicate photos count.
+- **Real-life background**: tap **Choose image** below the map (or *Layer settings* in
+  edit mode) and pick an aerial photo of the site from the phone. It is stored only on
+  the phone and never exported. The map grid has the same aspect ratio as a typical aerial
+  photo (about 3:2 landscape), so the shapes line up with the buildings.
+- Tap a shape to open the area.
+- Tap the **pencil** to arrange the map: drag a shape to move it, drag its corner handle
+  to resize, drag the **round handle above it** to rotate, or use the **↺ −5° / 0° /
+  ↻ +5°** buttons for the selected shape. **Place** areas that are not on the map yet,
+  **Remove from map**.
+- Layers: *Site* and one per floor. Add your own with **+**.
 
 Below the map, **What to photograph next** lists areas that are flagged, have only a few
 photos, or have none yet, plus recommendations from the last progress pack.

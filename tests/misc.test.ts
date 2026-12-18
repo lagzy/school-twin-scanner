@@ -33,7 +33,8 @@ import {
 import { slugify, uniqueSlug } from '../src/lib/ids';
 import { extForMime, readImageSize, sniffMime } from '../src/lib/image';
 import { overallProgress, recommendNext, statusCounts } from '../src/lib/recommend';
-import { seedAreas, seedLayers } from '../src/lib/seed';
+import { MAP_GRID, seedAreas, seedLayers } from '../src/lib/seed';
+import { pointInRect, rectCenter, rectCorners } from '../src/lib/coverage';
 import { APP_VERSION, AREA_STATUSES, type Area } from '../src/lib/types';
 import { AREA_ID_RE, isSafeEntryPath, isValidSessionName } from '../src/lib/validation';
 import { DEVICE_SAMPLE, fakeJpeg, fakePng, randomBytes, resetDb } from './helpers';
@@ -156,24 +157,31 @@ describe('areas', () => {
     expect((await listLayers()).map((l) => l.id)).toEqual(['site', 'ground-floor', 'first-floor', 'second-floor']);
   });
 
-  it('places the site areas without overlapping inside the map grid', async () => {
+  it('places the site areas inside the landscape map grid without one centre inside another shape', async () => {
+    expect(MAP_GRID).toEqual({ width: 32, height: 22 });
     const rects = (await listAreas())
       .filter((a) => a.map?.layer === 'site')
       .map((a) => ({ id: a.id, ...a.map! }));
     expect(rects.length).toBeGreaterThanOrEqual(8);
     for (const r of rects) {
-      expect(r.x).toBeGreaterThanOrEqual(0);
-      expect(r.y).toBeGreaterThanOrEqual(0);
-      expect(r.x + r.w).toBeLessThanOrEqual(24);
-      expect(r.y + r.h).toBeLessThanOrEqual(30);
-    }
-    for (let i = 0; i < rects.length; i++) {
-      for (let j = i + 1; j < rects.length; j++) {
-        const a = rects[i]!;
-        const b = rects[j]!;
-        const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-        expect(overlap, `${a.id} overlaps ${b.id}`).toBe(false);
+      for (const corner of rectCorners(r)) {
+        expect(corner.x, `${r.id} corner x`).toBeGreaterThanOrEqual(0);
+        expect(corner.x, `${r.id} corner x`).toBeLessThanOrEqual(MAP_GRID.width);
+        expect(corner.y, `${r.id} corner y`).toBeGreaterThanOrEqual(0);
+        expect(corner.y, `${r.id} corner y`).toBeLessThanOrEqual(MAP_GRID.height);
       }
+    }
+    // The five marked areas of the site follow the aerial photo: rotated shapes may touch,
+    // but no area's centre may sit inside another one.
+    for (const r of rects) {
+      const c = rectCenter(r);
+      for (const other of rects) {
+        if (other.id !== r.id) expect(pointInRect(other, c), `${r.id} centre inside ${other.id}`).toBe(false);
+      }
+    }
+    const byId = new Map(rects.map((r) => [r.id, r]));
+    for (const id of ['turnhalle', 'widmermatte-school', 'arena-hall', 'playground']) {
+      expect(Math.abs(byId.get(id)!.rot ?? 0), `${id} is rotated like the aerial photo`).toBeGreaterThan(20);
     }
   });
 
