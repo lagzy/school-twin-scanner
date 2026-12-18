@@ -42,13 +42,34 @@ interface Drag {
 
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 const round1 = (v: number): number => Math.round(v * 10) / 10;
+const round2 = (v: number): number => Math.round(v * 100) / 100;
 
 /** Copy of a rectangle without a zero rotation (keeps stored records small). */
 function cleanRect(r: MapRect): MapRect {
   const out: MapRect = { layer: r.layer, x: round1(r.x), y: round1(r.y), w: round1(r.w), h: round1(r.h) };
   const rot = normalizeDegrees(r.rot ?? 0);
   if (rot !== 0) out.rot = rot;
+  if (r.points) out.points = r.points.map((ring) => ring.map(([px, py]) => [round2(px), round2(py)]));
+  if (r.labelAt) out.labelAt = [round2(r.labelAt[0]), round2(r.labelAt[1])];
   return out;
+}
+
+/** Scales the outline rings of a shape around the centre of its bounding box. */
+function scalePoints(origin: MapRect, w: number, h: number): [number, number][][] | undefined {
+  if (!origin.points) return undefined;
+  const cx = origin.x + origin.w / 2;
+  const cy = origin.y + origin.h / 2;
+  const fx = w / origin.w;
+  const fy = h / origin.h;
+  return origin.points.map((ring) => ring.map(([px, py]) => [round2(cx + (px - cx) * fx), round2(cy + (py - cy) * fy)]));
+}
+
+/** Scales the label anchor of a shape with the outline (undefined when it sits at the centre). */
+function scaleLabel(origin: MapRect, w: number, h: number): [number, number] | undefined {
+  if (!origin.labelAt) return undefined;
+  const cx = origin.x + origin.w / 2;
+  const cy = origin.y + origin.h / 2;
+  return [round2(cx + (origin.labelAt[0] - cx) * (w / origin.w)), round2(cy + (origin.labelAt[1] - cy) * (h / origin.h))];
 }
 
 function dragged(d: Drag, x: number, y: number): MapRect {
@@ -64,18 +85,22 @@ function dragged(d: Drag, x: number, y: number): MapRect {
   if (d.mode === 'move') {
     const rdx = Math.round(dx);
     const rdy = Math.round(dy);
-    return {
-      ...d.origin,
-      x: clamp(d.origin.x + rdx, 0, MAP_GRID.width - d.origin.w),
-      y: clamp(d.origin.y + rdy, 0, MAP_GRID.height - d.origin.h),
-    };
+    const nx = clamp(d.origin.x + rdx, 0, MAP_GRID.width - d.origin.w);
+    const ny = clamp(d.origin.y + rdy, 0, MAP_GRID.height - d.origin.h);
+    const sx = nx - d.origin.x;
+    const sy = ny - d.origin.y;
+    const points = d.origin.points?.map((ring) => ring.map(([px, py]): [number, number] => [round2(px + sx), round2(py + sy)]));
+    const labelAt: [number, number] | undefined = d.origin.labelAt
+      ? [round2(d.origin.labelAt[0] + sx), round2(d.origin.labelAt[1] + sy)]
+      : undefined;
+    return { ...d.origin, x: nx, y: ny, ...(points ? { points } : {}), ...(labelAt ? { labelAt } : {}) };
   }
   if (rot === 0) {
-    return {
-      ...d.origin,
-      w: clamp(d.origin.w + Math.round(dx), MIN_SIZE, MAP_GRID.width - d.origin.x),
-      h: clamp(d.origin.h + Math.round(dy), MIN_SIZE, MAP_GRID.height - d.origin.y),
-    };
+    const w = clamp(d.origin.w + Math.round(dx), MIN_SIZE, MAP_GRID.width - d.origin.x);
+    const h = clamp(d.origin.h + Math.round(dy), MIN_SIZE, MAP_GRID.height - d.origin.y);
+    const points = scalePoints(d.origin, w, h);
+    const labelAt = scaleLabel(d.origin, w, h);
+    return { ...d.origin, w, h, ...(points ? { points } : {}), ...(labelAt ? { labelAt } : {}) };
   }
   // Rotated rectangle: resize around its centre along its own axes.
   const a = (rot * Math.PI) / 180;
@@ -89,7 +114,17 @@ function dragged(d: Drag, x: number, y: number): MapRect {
   const maxH = 2 * Math.min(cy, MAP_GRID.height - cy);
   const w = clamp(d.origin.w + lx, MIN_SIZE, maxW);
   const h = clamp(d.origin.h + ly, MIN_SIZE, maxH);
-  return { ...d.origin, x: round1(cx - w / 2), y: round1(cy - h / 2), w: round1(w), h: round1(h) };
+  const points = scalePoints(d.origin, w, h);
+  const labelAt = scaleLabel(d.origin, w, h);
+  return {
+    ...d.origin,
+    x: round1(cx - w / 2),
+    y: round1(cy - h / 2),
+    w: round1(w),
+    h: round1(h),
+    ...(points ? { points } : {}),
+    ...(labelAt ? { labelAt } : {}),
+  };
 }
 
 /** First free spot for a new rectangle, scanning rows; falls back to the top-left corner. */
@@ -229,6 +264,15 @@ function MapCanvas({
         const cx = x + w / 2;
         const cy = y + h / 2;
         const rot = r.rot ?? 0;
+        let lx = cx;
+        let ly = cy;
+        if (r.labelAt) {
+          const a = (rot * Math.PI) / 180;
+          const dx = r.labelAt[0] * U - cx;
+          const dy = r.labelAt[1] * U - cy;
+          lx = cx + dx * Math.cos(a) - dy * Math.sin(a);
+          ly = cy + dx * Math.sin(a) + dy * Math.cos(a);
+        }
         const n = counts[area.id] ?? 0;
         const lines = labelLines(MAP_SHORT_LABELS[area.id] ?? areaName(area), w - 4);
         // Small shapes keep the photo count in the heat map (where it is the number that matters).
@@ -246,15 +290,26 @@ function MapCanvas({
             }}
           >
             <g transform={rot ? `rotate(${rot} ${cx} ${cy})` : undefined}>
-              <rect
-                x={x + 1}
-                y={y + 1}
-                width={Math.max(1, w - 2)}
-                height={Math.max(1, h - 2)}
-                rx="2.5"
-                className={isSelected ? 'map-rect selected' : 'map-rect'}
-                style={{ fill, fillOpacity: mode === 'heat' ? 0.62 : undefined }}
-              />
+              {r.points ? (
+                r.points.map((ring, i) => (
+                  <polygon
+                    key={i}
+                    points={ring.map(([px, py]) => `${px * U},${py * U}`).join(' ')}
+                    className={isSelected ? 'map-rect selected' : 'map-rect'}
+                    style={{ fill, fillOpacity: mode === 'heat' ? 0.62 : undefined }}
+                  />
+                ))
+              ) : (
+                <rect
+                  x={x + 1}
+                  y={y + 1}
+                  width={Math.max(1, w - 2)}
+                  height={Math.max(1, h - 2)}
+                  rx="2.5"
+                  className={isSelected ? 'map-rect selected' : 'map-rect'}
+                  style={{ fill, fillOpacity: mode === 'heat' ? 0.62 : undefined }}
+                />
+              )}
               {isSelected ? (
                 <>
                   <g onPointerDown={(e) => begin(e, area, 'resize')} data-testid={`map-resize-${area.id}`}>
@@ -270,15 +325,15 @@ function MapCanvas({
                 </>
               ) : null}
             </g>
-            <text x={cx} y={lines.length > 1 ? cy - (showSub ? 5.5 : 1.5) : cy - 0.5} textAnchor="middle" className={lines.length > 1 ? 'map-label small' : 'map-label'}>
+            <text x={lx} y={lines.length > 1 ? ly - (showSub ? 5.5 : 1.5) : ly - 0.5} textAnchor="middle" className={lines.length > 1 ? 'map-label small' : 'map-label'}>
               {lines.map((line, i) => (
-                <tspan key={i} x={cx} dy={i === 0 ? 0 : 7.5}>
+                <tspan key={i} x={lx} dy={i === 0 ? 0 : 7.5}>
                   {line}
                 </tspan>
               ))}
             </text>
             {showSub ? (
-              <text x={cx} y={lines.length > 1 ? cy + 9.5 : cy + 8.5} textAnchor="middle" className={lines.length > 1 ? 'map-sub small' : 'map-sub'}>
+              <text x={lx} y={lines.length > 1 ? ly + 9.5 : ly + 8.5} textAnchor="middle" className={lines.length > 1 ? 'map-sub small' : 'map-sub'}>
                 {mode === 'heat' ? `${n}/${photoTarget(area.kind)}` : fitLabel(t('common.photoCount', { n }), w - 4)}
               </text>
             ) : null}

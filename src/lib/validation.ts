@@ -176,6 +176,25 @@ function parseMapRect(v: unknown, where: string): MapRect | null {
     h: num(o, 'h', where),
   };
   if (o.rot !== undefined && o.rot !== null) rect.rot = num(o, 'rot', where);
+  if (o.labelAt !== undefined && o.labelAt !== null) {
+    if (!Array.isArray(o.labelAt) || o.labelAt.length !== 2 || !o.labelAt.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+      fail(where, 'map.labelAt must be [x, y]');
+    }
+    rect.labelAt = [o.labelAt[0] as number, o.labelAt[1] as number];
+  }
+  if (o.points !== undefined && o.points !== null) {
+    if (!Array.isArray(o.points) || o.points.length === 0) fail(where, 'map.points must be a non-empty list of rings');
+    rect.points = o.points.map((ring, i) => {
+      const at = `${where} map.points[${i}]`;
+      if (!Array.isArray(ring) || ring.length < 3) fail(at, 'a ring needs at least 3 points');
+      return ring.map((p, j) => {
+        if (!Array.isArray(p) || p.length !== 2 || !p.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+          fail(at, `point ${j} must be [x, y]`);
+        }
+        return [p[0] as number, p[1] as number] as [number, number];
+      });
+    });
+  }
   return rect;
 }
 

@@ -148,7 +148,7 @@ def make_progress_pack(correction_id: str, glb: bytes) -> bytes:
             {"id": correction_id, "status": "completed", "resolution": "Door set to 1.98 m.",
              "updatedAt": "2026-12-18T08:45:00.000Z"}
         ],
-        "nextRecommended": [{"areaId": "roof", "reason": "No photos yet."}],
+        "nextRecommended": [{"areaId": "playground", "reason": "No photos yet."}],
     }
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -369,29 +369,36 @@ def scan_and_export(browser, url: str, photos: list[bytes], reference: bytes) ->
     )
     check(loaded == "1000x1100", f"built-in aerial photo loads ({loaded})")
     check(True, "built-in aerial photo with attribution is shown on the site map")
-    rect = tid(page, "map-area-playground").locator("rect").first
-    before = float(rect.get_attribute("x"))
+    # The seeded site shapes are the exact building outlines (polygons), not rectangles.
+    shape = tid(page, "map-area-widmermatte-school").locator("polygon").first
+    expect(shape).to_be_visible()
+    before = shape.get_attribute("points") or ""
+    expect(tid(page, "map-area-arena-school").locator("polygon").first).to_be_visible()
+    expect(tid(page, "map-area-playground").locator("polygon").first).to_be_visible()
     tid(page, "map-edit").click()
-    box = rect.bounding_box()
+    box = shape.bounding_box()
+    # The centre of the Widmermatte bounding box lies inside its outline.
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] / 2 + 60, box["y"] + box["height"] / 2, steps=6)
     page.mouse.up()
-    expect(rect).not_to_have_attribute("x", str(before).rstrip("0").rstrip("."))
-    after = float(rect.get_attribute("x"))
-    check(after > before, f"map rectangle moved on the grid by dragging ({before} -> {after})")
-    # The seeded Pausenplatz is rotated like the aerial photo; the ±5° buttons turn it.
-    group = tid(page, "map-area-playground").locator("g").first
-    expect(group).to_have_attribute("transform", re.compile(r"^rotate\(-49 "))
+    expect(shape).not_to_have_attribute("points", before)
+    after = shape.get_attribute("points") or ""
+    first_before = [float(v) for v in before.split()[0].split(",")]
+    first_after = [float(v) for v in after.split()[0].split(",")]
+    check(first_after[0] > first_before[0], f"polygon outline moved on the grid by dragging ({first_before} -> {first_after})")
+    # The ±5° buttons turn the selected shape and reset it to 0°.
+    group = tid(page, "map-area-widmermatte-school").locator("g").first
+    expect(group).not_to_have_attribute("transform", re.compile(r"rotate"))
     tid(page, "map-rotate-right").click()
-    expect(group).to_have_attribute("transform", re.compile(r"^rotate\(-44 "))
+    expect(group).to_have_attribute("transform", re.compile(r"^rotate\(5 "))
     tid(page, "map-rotate-reset").click()
     expect(group).not_to_have_attribute("transform", re.compile(r"rotate"))
-    check(True, "rotated map shape turns by ±5° and resets to 0°")
+    check(True, "outline shape turns by +5° and resets to 0°")
     tid(page, "map-edit").click()
     tid(page, "map-mode-heat").click()
     expect(tid(page, "map-legend-heat")).to_be_visible()
-    heat_style = tid(page, "map-area-arena-school").locator("rect").first.get_attribute("style") or ""
+    heat_style = tid(page, "map-area-arena-school").locator("polygon").first.get_attribute("style") or ""
     check("fill:" in heat_style and "fill-opacity: 0.62" in heat_style, f"heat map colours an area by photo coverage ({heat_style})")
     tid(page, "map-mode-status").click()
     expect(tid(page, "map-legend").locator("li")).to_have_count(9)
@@ -546,7 +553,7 @@ def live_camera_and_sensors(browser, url: str, photo: bytes) -> None:
     tid(page, "session-name").fill("Live_Test")
     tid(page, "session-start").click()
     tid(page, "active-area").click()
-    tid(page, "active-area-opt-roof").click()
+    tid(page, "active-area-opt-turnhalle").click()
     # The override has to exist before the page starts listening to the sensor.
     turn_to(30)
     tid(page, "sensors-enable").click()
@@ -603,7 +610,7 @@ def live_camera_and_sensors(browser, url: str, photo: bytes) -> None:
     tid(page, "tab-scan").click()
     tid(page, "session-start").click()
     tid(page, "active-area").click()
-    tid(page, "active-area-opt-roof").click()
+    tid(page, "active-area-opt-turnhalle").click()
     tid(page, "sensors-enable").click()
     expect(tid(page, "sensor-gps")).to_have_attribute("data-status", "denied")
     with page.expect_file_chooser() as chooser:
@@ -630,8 +637,8 @@ def verify_archive(path: Path, photos: list[bytes], reference: bytes) -> str:
                          "metadata/measurements.json", "corrections/corrections.json"):
             check(root + required in names, f"contains {required}")
         manifest = json.loads(z.read(root + "manifest.json"))
-        check(manifest["format"] == "school-twin-scan" and manifest["formatVersion"] == "1.1.0", "manifest format and version")
-        check(manifest["counts"] == {"areas": 17, "photos": 2, "measurements": 1, "corrections": 1},
+        check(manifest["format"] == "school-twin-scan" and manifest["formatVersion"] == "1.2.0", "manifest format and version")
+        check(manifest["counts"] == {"areas": 14, "photos": 2, "measurements": 1, "corrections": 1},
               f"manifest counts {manifest['counts']}")
         check(manifest["part"] == {"index": 1, "total": 1}, "single part")
         check(manifest["session"]["name"] == SESSION and manifest["session"]["endedAt"] is not None, "session name and end time")
@@ -641,7 +648,7 @@ def verify_archive(path: Path, photos: list[bytes], reference: bytes) -> str:
         records = json.loads(z.read(root + "metadata/photos.json"))
         measurements = json.loads(z.read(root + "metadata/measurements.json"))
         corrections = json.loads(z.read(root + "corrections/corrections.json"))
-        check((len(areas), len(records), len(measurements), len(corrections)) == (17, 2, 1, 1), "record counts equal the manifest")
+        check((len(areas), len(records), len(measurements), len(corrections)) == (14, 2, 1, 1), "record counts equal the manifest")
 
         expected = {hashlib.sha256(p).hexdigest() for p in photos}
         check({r["sha256"] for r in records} == expected, "photo checksums equal the SHA-256 of the files that were picked")
@@ -738,7 +745,7 @@ def import_into_fresh_context(browser, url: str, archive: Path, correction_id: s
     canvas = tid(page, "viewer-canvas").bounding_box()
     check(canvas["width"] > 300 and canvas["height"] > 200, "stage 1 model from the pack renders in the viewer (1 mesh, 12 triangles)")
     tid(page, "viewer-reset").click()
-    page.goto(url + "#/viewer/roof")
+    page.goto(url + "#/viewer/playground")
     expect(tid(page, "viewer-none")).to_be_visible()
     tid(page, "glb-input").set_input_files([{"name": "loose.glb", "mimeType": "model/gltf-binary", "buffer": glb}])
     expect(tid(page, "viewer-loose").get_by_test_id("viewer-stage")).to_have_attribute("data-state", "ready")

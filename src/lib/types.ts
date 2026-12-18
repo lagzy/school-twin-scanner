@@ -5,10 +5,10 @@
 
 export const SCAN_FORMAT = 'school-twin-scan';
 export const PROGRESS_FORMAT = 'school-twin-progress';
-export const FORMAT_VERSION = '1.1.0';
+export const FORMAT_VERSION = '1.2.0';
 export const FORMAT_MAJOR = 1;
 export const APP_NAME = 'school-twin-scanner';
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';
 
 export const RESIZE_LONG_EDGE_PX = 2560;
 export const RESIZE_JPEG_QUALITY = 0.85;
@@ -58,6 +58,14 @@ export interface MapRect {
   h: number;
   /** Rotation in degrees, clockwise, around the rectangle's centre. Absent = 0. */
   rot?: number;
+  /**
+   * Exact outline(s) of the area in grid units (unrotated, absolute coordinates): one or
+   * more rings of at least 3 points each. When present, x/y/w/h is the bounding box of the
+   * rings and the rectangle itself is only used for the handles and the label.
+   */
+  points?: [number, number][][];
+  /** Where the label sits, in grid units (unrotated). Absent = centre of the bounding box. */
+  labelAt?: [number, number];
 }
 
 export interface Area {

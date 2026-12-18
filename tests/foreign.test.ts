@@ -24,7 +24,7 @@ async function validArchiveFiles(): Promise<Record<string, Uint8Array>> {
   const session = await startSession();
   await addPhoto({
     sessionId: session.id,
-    areaId: 'parking',
+    areaId: 'playground',
     bytes: randomBytes(5000, 42),
     declaredMime: 'image/jpeg',
     mode: 'live',

@@ -199,7 +199,7 @@ describe('sample for a photo', () => {
     const denied = buildSample({ kind: 'error', code: 1 }, { kind: 'denied' });
     const stored = await addPhoto({
       sessionId: session.id,
-      areaId: 'roof',
+      areaId: 'turnhalle',
       bytes: randomBytes(100, 1),
       declaredMime: 'image/jpeg',
       mode: 'live',
@@ -217,7 +217,7 @@ describe('sample for a photo', () => {
 
   it('does not carry values from one photo to the next', async () => {
     const session = await startSession();
-    const base = { sessionId: session.id, areaId: 'roof', declaredMime: 'image/jpeg', mode: 'native' as const };
+    const base = { sessionId: session.id, areaId: 'turnhalle', declaredMime: 'image/jpeg', mode: 'native' as const };
     await addPhoto({ ...base, bytes: randomBytes(100, 1), sample: DEVICE_SAMPLE, capturedAt: '2026-12-17T13:00:00.000Z' });
     await addPhoto({
       ...base,
@@ -239,7 +239,7 @@ describe('sample for a photo', () => {
     const session = await startSession();
     const stored = await addPhoto({
       sessionId: session.id,
-      areaId: 'roof',
+      areaId: 'turnhalle',
       bytes: randomBytes(100, 3),
       declaredMime: 'image/jpeg',
       mode: 'library',

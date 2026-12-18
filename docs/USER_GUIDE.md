@@ -112,7 +112,10 @@ short text) arrives with the next progress pack.
 
 The map is a **schematic drawing, not to scale**. Each shape is an area. The site layer
 comes with a **built-in aerial photo of the school grounds** (swisstopo SWISSIMAGE, north
-up, attribution shown under the map); the seeded shapes sit on their buildings and yard.
+up, attribution shown under the map). The five seeded shapes are the **exact building
+outlines** (official footprints, swisstopo VECTOR25) on that photo — Turnhalle (both halls),
+Schule Arena, Widmermatte, Saal Arena, and the Pausenplatz as the open paved area between
+them — so the map matches the real site; shapes may share edges but never overlap.
 
 - **Two views**, switch with the **Status / Heat map** buttons above the map:
   - *Status*: colour = area status (nine colours, legend below the map).
@@ -127,9 +130,9 @@ up, attribution shown under the map); the seeded shapes sit on their buildings a
   the full name stays in the area list, on the area page and in every export.
 - Tap a shape to open the area.
 - Tap the **pencil** to arrange the map: drag a shape to move it, drag its corner handle
-  to resize, drag the **round handle above it** to rotate, or use the **↺ −5° / 0° /
-  ↻ +5°** buttons for the selected shape. **Place** areas that are not on the map yet,
-  **Remove from map**.
+  to resize (an outline scales with it), drag the **round handle above it** to rotate, or
+  use the **↺ −5° / 0° / ↻ +5°** buttons for the selected shape. **Place** areas that are
+  not on the map yet, **Remove from map**.
 - Layers: *Site* and one per floor. Add your own with **+**.
 
 Below the map, **What to photograph next** lists areas that are flagged, have only a few

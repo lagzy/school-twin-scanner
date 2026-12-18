@@ -1,4 +1,4 @@
-# Scan archive and progress pack formats (v1.1.0)
+# Scan archive and progress pack formats (v1.2.0)
 
 Authoritative contract between the scanner PWA (`scanner-app/`, public repo) and the ingest
 pipeline (`pipeline/`, private workspace). Both sides implement exactly this. Changing a
@@ -22,7 +22,7 @@ An area is one scannable unit (building exterior, playground, floor, room, hallw
 | `status` | status enum (below) | |
 | `custom` | boolean | `true` when created by the user in the app |
 | `notes` | string | |
-| `map` | `{ "layer": string, "x": number, "y": number, "w": number, "h": number, "rot"?: number }` \| null | schematic map rectangle, grid units, not geographic; optional `rot` = rotation in degrees clockwise around the centre (absent = 0), added in 1.1.0 |
+| `map` | `{ "layer": string, "x": number, "y": number, "w": number, "h": number, "rot"?: number, "points"?: [number, number][][], "labelAt"?: [number, number] }` \| null | schematic map shape, grid units, not geographic; optional `rot` = rotation in degrees clockwise around the centre (absent = 0, added in 1.1.0); optional `points` = exact outline(s) as rings of at least 3 `[x, y]` points (unrotated, absolute); `x`/`y`/`w`/`h` is then the bounding box of the rings; optional `labelAt` = label anchor `[x, y]` (default: centre of the bounding box); both added in 1.2.0 |
 
 Status enum (same strings everywhere):
 
@@ -67,7 +67,7 @@ take the path from `photoIndex`, never build it from the id.
 ```json
 {
   "format": "school-twin-scan",
-  "formatVersion": "1.1.0",
+  "formatVersion": "1.2.0",
   "app": { "name": "school-twin-scanner", "version": "0.3.0" },
   "exportedAt": "2026-12-17T15:00:00.000Z",
   "session": {
@@ -227,7 +227,7 @@ previews/<areaId>.png
 ```json
 {
   "format": "school-twin-progress",
-  "formatVersion": "1.1.0",
+  "formatVersion": "1.2.0",
   "generatedAt": "2026-12-18T09:00:00.000Z",
   "areas": [
     { "id": "main-building", "name": "Main Building", "domain": "exterior",

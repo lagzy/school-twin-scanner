@@ -43,38 +43,116 @@ export function seedAreas(): Area[] {
   return [
     area('school', 'School', 'exterior', 'site', null),
     area('exterior', 'Exterior', 'exterior', 'site', 'school'),
-    // Positions and rotations are measured on the bundled swisstopo aerial photo
-    // (BUILTIN_BACKGROUNDS.site, north up, 50 px per grid unit, photo covers grid x 12..32
-    // and y 0..22 of the wider 1600x1100 stitch): each shape sits on its building or yard.
+    // Outlines are the official building footprints (swisstopo VECTOR25 / AV, fetched
+    // 18.12.2026) in grid units of the bundled swisstopo aerial photo (50 px per unit,
+    // north up). The Pausenplatz is the open paved area between them. Shapes share edges
+    // but do not overlap; x/y/w/h is the bounding box of each outline.
     area(
       'turnhalle',
       'Turnhalle',
       'exterior',
       'building',
       'exterior',
-      { layer: 'site', x: 8.2, y: 4.2, w: 5.0, h: 3.5, rot: -51 },
+      {
+        layer: 'site',
+        x: 8.26,
+        y: 2.45,
+        w: 5.26,
+        h: 7.08,
+        labelAt: [10.7, 7.1],
+        points: [
+          [
+            [10.31, 5.01],
+            [13.52, 7.46],
+            [11.95, 9.53],
+            [10.32, 8.29],
+            [9.85, 8.91],
+            [8.26, 7.71],
+          ],
+          [
+            [12.03, 2.45],
+            [12.97, 3.11],
+            [11.59, 5.1],
+            [10.64, 4.44],
+          ],
+        ],
+      },
       'Nur aussen scannen (innen wird saniert).',
     ),
     area('arena-school', 'Schulhaus Arena', 'exterior', 'building', 'exterior', {
-      layer: 'site', x: 8.1, y: 13.65, w: 2.9, h: 2.9, rot: -45,
+      layer: 'site',
+      x: 8.05,
+      y: 12.84,
+      w: 4.0,
+      h: 4.63,
+      labelAt: [10.05, 15.2],
+      points: [
+        [
+          [9.64, 12.84],
+          [10.9, 15.6],
+          [12.05, 16.55],
+          [11.3, 17.47],
+          [8.05, 14.79],
+        ],
+      ],
     }),
     area('widmermatte-school', 'Schulhaus Widmermatte', 'exterior', 'building', 'exterior', {
-      layer: 'site', x: 9.2, y: 9.95, w: 3.5, h: 3.5, rot: 42,
+      layer: 'site',
+      x: 9.19,
+      y: 9.61,
+      w: 4.82,
+      h: 5.99,
+      labelAt: [11.8, 11.3],
+      points: [
+        [
+          [9.19, 12.42],
+          [11.39, 9.61],
+          [14.01, 11.58],
+          [10.9, 15.6],
+          [9.64, 12.84],
+        ],
+      ],
     }),
     area('arena-hall', 'Gemeindesaal Arena', 'exterior', 'building', 'exterior', {
-      layer: 'site', x: 6.2, y: 12.4, w: 2.4, h: 2.2, rot: -45,
+      layer: 'site',
+      x: 5.62,
+      y: 11.84,
+      w: 2.94,
+      h: 2.75,
+      points: [
+        [
+          [5.62, 12.84],
+          [6.44, 11.84],
+          [8.56, 13.59],
+          [7.75, 14.59],
+        ],
+      ],
     }),
     area('playground', 'Pausenplatz', 'exterior', 'outdoor', 'exterior', {
-      layer: 'site', x: 4.95, y: 9.5, w: 3.9, h: 2.2, rot: -49,
-    }),
-    area('parking', 'Parking', 'exterior', 'outdoor', 'exterior', {
-      layer: 'site', x: 14.1, y: 3.3, w: 3.6, h: 3.2, rot: -40,
-    }),
-    area('outdoor-areas', 'Outdoor Areas', 'exterior', 'outdoor', 'exterior', {
-      layer: 'site', x: 13.7, y: 13.35, w: 5.4, h: 3.5, rot: 39,
-    }),
-    area('roof', 'Roof', 'exterior', 'roof', 'exterior', {
-      layer: 'site', x: 0.5, y: 19.3, w: 3.2, h: 2.2,
+      layer: 'site',
+      x: 4.2,
+      y: 7.71,
+      w: 5.65,
+      h: 7.08,
+      labelAt: [6.5, 10.4],
+      points: [
+        [
+          [4.4, 13.5],
+          [4.2, 12.3],
+          [4.7, 10.9],
+          [6.0, 9.2],
+          [7.5, 7.75],
+          [8.26, 7.71],
+          [9.85, 8.91],
+          [9.19, 12.42],
+          [9.64, 12.84],
+          [8.05, 14.79],
+          [7.75, 14.59],
+          [8.56, 13.59],
+          [6.44, 11.84],
+          [5.62, 12.84],
+        ],
+      ],
     }),
     area('interior', 'Interior', 'interior', 'site', 'school'),
     area('ground-floor', 'Ground Floor', 'interior', 'floor', 'interior', {

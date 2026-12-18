@@ -118,7 +118,7 @@ describe('split export', () => {
     for (const [i, size] of [50_000, 400_000, 50_000].entries()) {
       await addPhoto({
         sessionId: session.id,
-        areaId: 'roof',
+        areaId: 'turnhalle',
         bytes: randomBytes(size, 7 + i),
         declaredMime: 'image/jpeg',
         mode: 'native',

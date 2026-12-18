@@ -34,7 +34,7 @@ import { slugify, uniqueSlug } from '../src/lib/ids';
 import { extForMime, readImageSize, sniffMime } from '../src/lib/image';
 import { overallProgress, recommendNext, statusCounts } from '../src/lib/recommend';
 import { BUILTIN_BACKGROUNDS, MAP_GRID, seedAreas, seedLayers } from '../src/lib/seed';
-import { pointInRect, rectCenter, rectCorners } from '../src/lib/coverage';
+import { pointInShape, rectCenter, shapeRings, shapesOverlap } from '../src/lib/coverage';
 import { APP_VERSION, AREA_STATUSES, type Area } from '../src/lib/types';
 import { AREA_ID_RE, isSafeEntryPath, isValidSessionName } from '../src/lib/validation';
 import { DEVICE_SAMPLE, fakeJpeg, fakePng, randomBytes, resetDb } from './helpers';
@@ -131,9 +131,6 @@ describe('areas', () => {
       'Schulhaus Widmermatte',
       'Gemeindesaal Arena',
       'Pausenplatz',
-      'Parking',
-      'Outdoor Areas',
-      'Roof',
     ]);
     expect(names('interior')).toEqual([
       'Ground Floor',
@@ -176,31 +173,53 @@ describe('areas', () => {
     expect([width, height]).toEqual([1000, 1100]);
   });
 
-  it('places the site areas inside the landscape map grid without one centre inside another shape', async () => {
+  it('seeds the five site areas as exact outlines inside the grid, touching but not overlapping', async () => {
     expect(MAP_GRID).toEqual({ width: 20, height: 22 });
-    const rects = (await listAreas())
-      .filter((a) => a.map?.layer === 'site')
-      .map((a) => ({ id: a.id, ...a.map! }));
-    expect(rects.length).toBeGreaterThanOrEqual(8);
-    for (const r of rects) {
-      for (const corner of rectCorners(r)) {
-        expect(corner.x, `${r.id} corner x`).toBeGreaterThanOrEqual(0);
-        expect(corner.x, `${r.id} corner x`).toBeLessThanOrEqual(MAP_GRID.width);
-        expect(corner.y, `${r.id} corner y`).toBeGreaterThanOrEqual(0);
-        expect(corner.y, `${r.id} corner y`).toBeLessThanOrEqual(MAP_GRID.height);
+    const areas = await listAreas();
+    const ids = areas.map((a) => a.id);
+    for (const gone of ['parking', 'outdoor-areas', 'roof']) expect(ids, `${gone} is no longer seeded`).not.toContain(gone);
+    const shapes = areas.filter((a) => a.map?.layer === 'site').map((a) => ({ id: a.id, ...a.map! }));
+    expect(shapes.map((s) => s.id).sort()).toEqual(['arena-hall', 'arena-school', 'playground', 'turnhalle', 'widmermatte-school']);
+    for (const s of shapes) {
+      expect(s.points, `${s.id} has a polygon outline`).toBeDefined();
+      expect(s.points!.length, `${s.id} rings`).toBeGreaterThanOrEqual(1);
+      const pts = shapeRings(s).flat();
+      for (const ring of shapeRings(s)) expect(ring.length, `${s.id} ring points`).toBeGreaterThanOrEqual(3);
+      for (const p of pts) {
+        expect(p.x, `${s.id} x`).toBeGreaterThanOrEqual(0);
+        expect(p.x, `${s.id} x`).toBeLessThanOrEqual(MAP_GRID.width);
+        expect(p.y, `${s.id} y`).toBeGreaterThanOrEqual(0);
+        expect(p.y, `${s.id} y`).toBeLessThanOrEqual(MAP_GRID.height);
+      }
+      // x/y/w/h is the bounding box of the outline.
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      expect(Math.abs(s.x - Math.min(...xs)), `${s.id} bbox x`).toBeLessThan(0.15);
+      expect(Math.abs(s.y - Math.min(...ys)), `${s.id} bbox y`).toBeLessThan(0.15);
+      expect(Math.abs(s.x + s.w - Math.max(...xs)), `${s.id} bbox right`).toBeLessThan(0.15);
+      expect(Math.abs(s.y + s.h - Math.max(...ys)), `${s.id} bbox bottom`).toBeLessThan(0.15);
+    }
+    // Shapes may share edges (the buildings and the Pausenplatz touch), but their interiors
+    // never overlap and no shape's centre lies inside another one.
+    for (let i = 0; i < shapes.length; i++) {
+      for (let j = i + 1; j < shapes.length; j++) {
+        const a = shapes[i]!;
+        const b = shapes[j]!;
+        expect(shapesOverlap(a, b), `${a.id} overlaps ${b.id}`).toBe(false);
       }
     }
-    // The five marked areas of the site follow the aerial photo: rotated shapes may touch,
-    // but no area's centre may sit inside another one.
-    for (const r of rects) {
-      const c = rectCenter(r);
-      for (const other of rects) {
-        if (other.id !== r.id) expect(pointInRect(other, c), `${r.id} centre inside ${other.id}`).toBe(false);
+    for (const s of shapes) {
+      const c = rectCenter(s);
+      for (const other of shapes) {
+        if (other.id !== s.id) expect(pointInShape(other, c), `${s.id} centre inside ${other.id}`).toBe(false);
       }
     }
-    const byId = new Map(rects.map((r) => [r.id, r]));
-    for (const id of ['turnhalle', 'widmermatte-school', 'arena-hall', 'playground']) {
-      expect(Math.abs(byId.get(id)!.rot ?? 0), `${id} is rotated like the aerial photo`).toBeGreaterThan(20);
+    // The Turnhalle outline is the main hall plus the white-roof hall next to the parking.
+    expect(shapes.find((s) => s.id === 'turnhalle')!.points).toHaveLength(2);
+    // Every label anchor of the seeded outlines lies inside its own shape.
+    for (const s of shapes) {
+      const at = s.labelAt ? { x: s.labelAt[0], y: s.labelAt[1] } : rectCenter(s);
+      expect(pointInShape(s, at), `${s.id} label inside its shape`).toBe(true);
     }
   });
 
@@ -225,7 +244,7 @@ describe('areas', () => {
       sample: DEVICE_SAMPLE,
       capturedAt: '2026-12-17T13:00:00.000Z',
     });
-    await expect(deleteArea('roof')).rejects.toMatchObject({ code: 'area_protected' });
+    await expect(deleteArea('playground')).rejects.toMatchObject({ code: 'area_protected' });
     await expect(deleteArea(room.id)).rejects.toMatchObject({ code: 'area_in_use' });
     await deletePhoto(photo.id);
     await deleteArea(room.id);
@@ -234,13 +253,13 @@ describe('areas', () => {
 
   it('moves an area to scanning with its first photo but leaves pipeline states alone', async () => {
     const session = await startSession();
-    await updateArea('roof', { status: 'stage1_draft_ready' });
+    await updateArea('playground', { status: 'stage1_draft_ready' });
     const base = { sessionId: session.id, declaredMime: 'image/jpeg', mode: 'live' as const, sample: DEVICE_SAMPLE };
-    await addPhoto({ ...base, areaId: 'parking', bytes: randomBytes(50, 1), capturedAt: '2026-12-17T13:00:00.000Z' });
-    await addPhoto({ ...base, areaId: 'roof', bytes: randomBytes(50, 2), capturedAt: '2026-12-17T13:01:00.000Z' });
-    expect((await getArea('parking'))!.status).toBe('scanning');
-    expect((await getArea('roof'))!.status).toBe('stage1_draft_ready');
-    expect(await photoCountsByArea()).toEqual({ parking: 1, roof: 1 });
+    await addPhoto({ ...base, areaId: 'turnhalle', bytes: randomBytes(50, 1), capturedAt: '2026-12-17T13:00:00.000Z' });
+    await addPhoto({ ...base, areaId: 'playground', bytes: randomBytes(50, 2), capturedAt: '2026-12-17T13:01:00.000Z' });
+    expect((await getArea('turnhalle'))!.status).toBe('scanning');
+    expect((await getArea('playground'))!.status).toBe('stage1_draft_ready');
+    expect(await photoCountsByArea()).toEqual({ turnhalle: 1, playground: 1 });
   });
 });
 
@@ -261,8 +280,8 @@ describe('sessions', () => {
 
   it('forgets the chosen area when a session ends', async () => {
     const session = await startSession();
-    await setActiveAreaId('roof');
-    expect(await getActiveAreaId()).toBe('roof');
+    await setActiveAreaId('turnhalle');
+    expect(await getActiveAreaId()).toBe('turnhalle');
     await endSession(session.id);
     expect(await getActiveAreaId()).toBeNull();
   });
@@ -280,7 +299,7 @@ describe('sessions', () => {
     const s = await startSession();
     const photo = await addPhoto({
       sessionId: s.id,
-      areaId: 'roof',
+      areaId: 'turnhalle',
       bytes: randomBytes(50, 1),
       declaredMime: 'image/jpeg',
       mode: 'live',
@@ -289,7 +308,7 @@ describe('sessions', () => {
     });
     await addMeasurement({
       sessionId: s.id,
-      areaId: 'roof',
+      areaId: 'turnhalle',
       objectLabel: 'chimney',
       quantity: 'height',
       value: 1.2,
@@ -307,7 +326,7 @@ describe('sessions', () => {
     await addArea({ name: 'Lab', parentId: 'interior', kind: 'room' });
     await endSession(s.id);
     await deleteAllData();
-    expect(await listAreas()).toHaveLength(17);
+    expect(await listAreas()).toHaveLength(14);
     expect(await getActiveSession()).toBeNull();
     expect(await nextSessionDefaults()).toEqual({ dayNumber: 1, name: 'School_Scan_Day_001' });
   });
@@ -375,10 +394,10 @@ describe('texts', () => {
     for (const layer of seedLayers()) {
       expect(en[`layer.${layer.id}` as MessageKey], layer.id).toBe(layer.name);
     }
-    expect(displaySeededName('de', 'area', { id: 'roof', name: 'Roof', custom: false })).toBe('Dach');
+    expect(displaySeededName('de', 'area', { id: 'turnhalle', name: 'Turnhalle', custom: false })).toBe('Turnhalle');
     // A renamed built-in area and a user-created one are shown as typed.
-    expect(displaySeededName('de', 'area', { id: 'roof', name: 'Flat roof', custom: false })).toBe('Flat roof');
-    expect(displaySeededName('de', 'area', { id: 'roof', name: 'Roof', custom: true })).toBe('Roof');
+    expect(displaySeededName('de', 'area', { id: 'turnhalle', name: 'Flat roof', custom: false })).toBe('Flat roof');
+    expect(displaySeededName('de', 'area', { id: 'turnhalle', name: 'Turnhalle', custom: true })).toBe('Turnhalle');
   });
 
   it('uses the same placeholders in German as in English', () => {

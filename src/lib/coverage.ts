@@ -95,6 +95,81 @@ export function rectsOverlap(a: MapRect, b: MapRect): boolean {
   return true;
 }
 
+/** The outline rings of a shape in grid units: its polygon points, else the rectangle's corners. */
+export function shapeRings(r: MapRect): Point[][] {
+  if (r.points) return r.points.map((ring) => ring.map(([x, y]) => ({ x, y })));
+  return [rectCorners(r)];
+}
+
+/** True when point p lies inside the shape (polygon rings, else rectangle). */
+export function pointInShape(r: MapRect, p: Point): boolean {
+  if (r.points) return r.points.some((ring) => pointInRing(ring.map(([x, y]) => ({ x, y })), p));
+  return pointInRect(r, p);
+}
+
+/** Even-odd test: true when p lies inside the ring (points on the boundary are unspecified). */
+export function pointInRing(ring: Point[], p: Point): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!;
+    const b = ring[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+function onSegment(a: Point, b: Point, p: Point): boolean {
+  const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+  if (Math.abs(cross) > 1e-6) return false;
+  return (
+    p.x >= Math.min(a.x, b.x) - 1e-6 &&
+    p.x <= Math.max(a.x, b.x) + 1e-6 &&
+    p.y >= Math.min(a.y, b.y) - 1e-6 &&
+    p.y <= Math.max(a.y, b.y) + 1e-6
+  );
+}
+
+function pointStrictlyInside(ring: Point[], p: Point): boolean {
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    if (onSegment(ring[j]!, ring[i]!, p)) return false;
+  }
+  return pointInRing(ring, p);
+}
+
+function orient(a: Point, b: Point, c: Point): number {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+/** True when the two segments cross at interior points (touching at ends or collinear does not count). */
+function segmentsCrossProperly(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
+  const d1 = orient(b1, b2, a1);
+  const d2 = orient(b1, b2, a2);
+  const d3 = orient(a1, a2, b1);
+  const d4 = orient(a1, a2, b2);
+  return d1 * d2 < -1e-9 && d3 * d4 < -1e-9;
+}
+
+/**
+ * True when the interiors of the two shapes overlap. Shapes that only touch along an edge
+ * or at a corner (as the seeded building outlines do) are not overlapping.
+ */
+export function shapesOverlap(a: MapRect, b: MapRect): boolean {
+  for (const ra of shapeRings(a)) {
+    for (const rb of shapeRings(b)) {
+      if (ra.some((p) => pointStrictlyInside(rb, p))) return true;
+      if (rb.some((p) => pointStrictlyInside(ra, p))) return true;
+      for (let i = 0; i < ra.length; i++) {
+        const a1 = ra[i]!;
+        const a2 = ra[(i + 1) % ra.length]!;
+        for (let j = 0; j < rb.length; j++) {
+          if (segmentsCrossProperly(a1, a2, rb[j]!, rb[(j + 1) % rb.length]!)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 /** Normalises an angle in degrees to (-180, 180]. */
 export function normalizeDegrees(deg: number): number {
   let d = deg % 360;

@@ -152,7 +152,7 @@ describe('scan archive export', () => {
     const manifest = JSON.parse(text('manifest.json')) as Manifest;
     const photos = JSON.parse(text('metadata/photos.json')) as PhotoMeta[];
     expect(manifest.format).toBe('school-twin-scan');
-    expect(manifest.formatVersion).toBe('1.1.0');
+    expect(manifest.formatVersion).toBe('1.2.0');
     expect(manifest.part).toEqual({ index: 1, total: 1 });
     expect(manifest.imageExport).toEqual({ mode: 'original', maxLongEdgePx: null, jpegQuality: null });
     expect(manifest.exportedAt).toBe('2026-12-17T15:00:00.000Z');
@@ -165,8 +165,8 @@ describe('scan archive export', () => {
       measurements: 2,
       corrections: 1,
     });
-    // 17 seeded areas plus the room added by the user.
-    expect(manifest.counts.areas).toBe(18);
+    // 14 seeded areas plus the room added by the user.
+    expect(manifest.counts.areas).toBe(15);
 
     // Three photos and one correction photo are indexed, each with the right size and hash.
     expect(manifest.photoIndex).toHaveLength(4);
