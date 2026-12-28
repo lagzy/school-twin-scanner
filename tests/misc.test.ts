@@ -233,6 +233,9 @@ describe('areas', () => {
     expect(renewedShape(old)).toEqual(hall.map);
     expect(renewedShape({ ...old, map: { ...old.map, x: 6 } })).toBeNull();
     expect(renewedShape(hall)).toBeNull();
+    // the outline of version 0.7.1, without the link to the hall
+    const arena = seedAreas().find((a) => a.id === 'arena-school')!;
+    expect(renewedShape({ ...arena, map: { layer: 'site', x: 7.65, y: 12.52, w: 4.2, h: 4.86 } })).toEqual(arena.map);
   });
 
   it('adds custom areas below a parent with a unique id and the parent domain', async () => {

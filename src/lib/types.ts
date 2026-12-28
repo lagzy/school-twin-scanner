@@ -8,7 +8,7 @@ export const PROGRESS_FORMAT = 'school-twin-progress';
 export const FORMAT_VERSION = '1.3.0';
 export const FORMAT_MAJOR = 1;
 export const APP_NAME = 'school-twin-scanner';
-export const APP_VERSION = '0.7.1';
+export const APP_VERSION = '0.7.2';
 
 export const RESIZE_LONG_EDGE_PX = 2560;
 export const RESIZE_JPEG_QUALITY = 0.85;

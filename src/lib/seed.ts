@@ -38,19 +38,19 @@ function area(
   return { id, name, domain, kind, parentId, status: 'not_started', custom: false, notes, map };
 }
 
-/** Bounding boxes of the simplified outlines seeded before database version 2. */
-const OLD_SHAPES: Record<string, readonly number[]> = {
-  turnhalle: [8.26, 5.01, 5.26, 4.52],
-  'arena-school': [8.05, 12.84, 4.0, 4.63],
-  'widmermatte-school': [9.19, 9.61, 4.82, 5.99],
-  'arena-hall': [5.62, 11.84, 2.94, 2.75],
-  playground: [4.2, 7.71, 7.75, 7.08],
+/** Bounding boxes of the outlines seeded by database versions 1 and 2. */
+const OLD_SHAPES: Record<string, readonly (readonly number[])[]> = {
+  turnhalle: [[8.26, 5.01, 5.26, 4.52]],
+  'arena-school': [[8.05, 12.84, 4.0, 4.63], [7.65, 12.52, 4.2, 4.86]],
+  'widmermatte-school': [[9.19, 9.61, 4.82, 5.99]],
+  'arena-hall': [[5.62, 11.84, 2.94, 2.75]],
+  playground: [[4.2, 7.71, 7.75, 7.08], [4.2, 7.08, 7.12, 7.62]],
 };
 
-/** The current outline for an area that still has its first seeded one, else null (moved by hand). */
+/** The current outline for an area that still has an earlier seeded one, else null (moved by hand). */
 export function renewedShape(area: Area): MapRect | null {
   const m = area.map;
-  if (!m || m.rot || OLD_SHAPES[area.id]?.join() !== [m.x, m.y, m.w, m.h].join()) return null;
+  if (!m || m.rot || !OLD_SHAPES[area.id]?.some((box) => box.join() === [m.x, m.y, m.w, m.h].join())) return null;
   return seedAreas().find((a) => a.id === area.id)?.map ?? null;
 }
 /** Seeded tree: School > Exterior > {…} and School > Interior > {…}. */
@@ -99,9 +99,9 @@ export function seedAreas(): Area[] {
     ),
     area('arena-school', 'Schulhaus Arena', 'exterior', 'building', 'exterior', {
       layer: 'site',
-      x: 7.65,
+      x: 7.61,
       y: 12.52,
-      w: 4.2,
+      w: 4.24,
       h: 4.86,
       labelAt: [10.1, 15.7],
       points: [
@@ -120,6 +120,11 @@ export function seedAreas(): Area[] {
           [9.04, 15.75],
           [8.53, 15.45],
           [7.65, 14.7],
+          [8.47, 13.68],
+          [8.38, 13.61],
+          [7.61, 12.99],
+          [7.88, 12.65],
+          [8.75, 13.33],
         ],
       ],
     }),
@@ -157,6 +162,7 @@ export function seedAreas(): Area[] {
       points: [
         [
           [6.76, 12.31],
+          [7.61, 12.99],
           [8.38, 13.61],
           [7.49, 14.55],
           [5.91, 13.36],
@@ -170,7 +176,7 @@ export function seedAreas(): Area[] {
       x: 4.2,
       y: 7.08,
       w: 7.12,
-      h: 7.62,
+      h: 6.48,
       labelAt: [6.5, 10.4],
       points: [
         [
@@ -184,9 +190,9 @@ export function seedAreas(): Area[] {
           [11.32, 9.51],
           [8.98, 12.42],
           [9.28, 12.66],
-          [7.65, 14.7],
-          [7.49, 14.55],
-          [8.38, 13.61],
+          [8.75, 13.33],
+          [7.88, 12.65],
+          [7.61, 12.99],
           [6.76, 12.31],
           [5.91, 13.36],
         ],

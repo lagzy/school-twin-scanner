@@ -33,8 +33,8 @@ import {
 import { isValidSessionName } from './validation';
 
 const DB_NAME = 'school-twin-scanner';
-/** 2 = exact building outlines on the site map. */
-const DB_VERSION = 2;
+/** 2 and 3 = corrected building outlines on the site map. */
+const DB_VERSION = 3;
 
 interface TwinSchema extends DBSchema {
   areas: { key: string; value: Area };
@@ -62,7 +62,7 @@ export function getDb(): Promise<TwinDb> {
     try {
       opening = openDB<TwinSchema>(DB_NAME, DB_VERSION, {
       async upgrade(db, oldVersion, _newVersion, tx) {
-        if (oldVersion === 1) {
+        if (oldVersion > 0) {
           const areas = tx.objectStore('areas');
           for (const area of await areas.getAll()) {
             const map = renewedShape(area);
