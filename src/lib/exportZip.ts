@@ -9,6 +9,7 @@
  */
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import { buildArchiveReadme } from './archiveReadme';
+import { getPlan, PLAN_PATH, type SchoolPlan } from './plan';
 import {
   clearExportCache,
   correctionPhotoPath,
@@ -97,6 +98,8 @@ export interface ExportPlan {
   photos: PhotoMeta[];
   measurements: Measurement[];
   corrections: Correction[];
+  /** Interior plan, when one is loaded: tells the pipeline where each room stands. */
+  interiorPlan: SchoolPlan | null;
   items: ExportItem[];
   parts: ExportPartInfo[];
   estimatedBytes: number;
@@ -267,6 +270,7 @@ function metadataEntries(plan: ExportPlan, partIndex: number, total: number): Ar
     [MANIFEST_FILES.photos, json(plan.photos)],
     [MANIFEST_FILES.measurements, json(plan.measurements)],
     [MANIFEST_FILES.corrections, json(plan.corrections)],
+    ...(plan.interiorPlan ? [[PLAN_PATH, json(plan.interiorPlan)] as [string, Uint8Array]] : []),
   ];
 }
 
@@ -335,6 +339,7 @@ export async function planExport(opts: ExportOptions): Promise<ExportPlan> {
     photos: [],
     measurements: data.measurements,
     corrections: [],
+    interiorPlan: await getPlan(),
     items: [],
     parts: [],
     estimatedBytes: 0,

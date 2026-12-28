@@ -258,6 +258,17 @@ export const de: Record<keyof typeof en, string> = {
     'Eingebaut ist ein Luftbild von swisstopo (© swisstopo, SWISSIMAGE). Ein eigenes Bild ersetzt es und bleibt nur auf diesem Gerät.',
   'map.backgroundOwn': 'Eigenes Bild wählen',
   'map.backgroundReset': 'Eingebautes Luftbild',
+  'map.side': 'Draussen oder drinnen',
+  'map.outdoor': 'Draussen',
+  'map.indoor': 'Drinnen',
+  'plan.buildings': 'Gebäude',
+  'plan.floors': 'Stockwerk',
+  'plan.empty': 'Im Plan ist noch kein Raum gezeichnet.',
+  'plan.missing': 'Noch kein Innenplan geladen. Zeichne ihn im Plan-Zeichner am Computer, schick dir die Datei innenplan.json aufs Handy und lade sie hier.',
+  'plan.load': 'Plan laden',
+  'plan.replace': 'Neuen Plan laden',
+  'plan.date': 'Plan vom {date}. Skizze, keine Messung.',
+  'plan.hint': 'Raum antippen, um ihn zu öffnen und dort zu fotografieren. Lücken in den Wänden sind Türen, rot ist ein Eingang.',
   'map.disclaimer':
     'Schematische Karte, nicht massstäblich. Mit einem Luftbild als Hintergrund siehst du die echte Lage; die Formen zeigen den Fortschritt.',
   'map.edit': 'Karte bearbeiten',
@@ -355,10 +366,15 @@ export const de: Record<keyof typeof en, string> = {
   'export.warn.part_exceeds_limit':
     '{subject} ist grösser als die gewählte Grösse, weil ein einzelnes Bild sie überschreitet.',
 
-  'import.choose': 'ZIP-Dateien wählen',
+  'import.choose': 'Dateien wählen',
   'import.hint':
     'Mehrteilige Exporte: alle Teile wählen, zusammen oder nacheinander. Was schon auf dem Gerät ist, wird nicht verdoppelt.',
-  'import.intro': 'Zwei Arten von Dateien lassen sich importieren:',
+  'import.intro': 'Drei Arten von Dateien lassen sich importieren:',
+  'import.kindPlan': 'Innenplan aus dem Plan-Zeichner (innenplan.json): legt für jeden gezeichneten Raum einen Bereich an. Fotos bleiben erhalten.',
+  'import.planTitle': 'Innenplan geladen',
+  'import.planRooms': '{rooms} Räume, {doors} Türen. {added} Bereiche neu angelegt.',
+  'import.planGone': 'Nicht mehr im Plan, aber noch auf dem Gerät: {names}',
+  'import.planShow': 'Auf der Karte ansehen',
   'import.kindProgress':
     'Fortschrittspaket der Pipeline (School_Progress_….zip): aktualisiert Status, Modelle und Antworten auf Korrekturen.',
   'import.kindScan':

@@ -110,6 +110,20 @@ short text) arrives with the next progress pack.
 
 ## 7. Progress map
 
+Two buttons at the top choose between **Outdoors** (the site map below) and **Indoors** (the interior plan).
+
+### Indoors
+
+1. Draw the rooms, doors and notes in the plan drawing page on a computer and save `innenplan.json`.
+2. Bring the file to the phone and load it with **More > Import**. Every room becomes an area; the general interior
+   areas (Classrooms, Hallways …) disappear unless they already hold photos.
+3. **Map > Indoors**: choose building and floor, tap a room, **Scan here**. The colours and the heat map work as outdoors.
+
+A new version of the plan can be loaded at any time; photos, status and your own notes stay with their room. Every export
+carries the plan, so the pipeline knows where each room stands. The plan stays on the device otherwise.
+
+### Outdoors
+
 The map is a **schematic drawing, not to scale**. Each shape is an area. The site layer
 comes with a **built-in aerial photo of the school grounds** (swisstopo SWISSIMAGE, north
 up, attribution shown under the map). The five seeded shapes are the **exact building

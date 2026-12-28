@@ -355,6 +355,10 @@ def scan_and_export(browser, url: str, photos: list[bytes], reference: bytes) ->
 
     print("4. map")
     tid(page, "tab-map").click()
+    tid(page, "map-side-indoor").click()
+    expect(tid(page, "plan-missing")).to_be_visible()
+    tid(page, "map-side-outdoor").click()
+    check(True, "the map switches between outdoors and indoors")
     expect(tid(page, "map-disclaimer")).to_contain_text("not to scale")
     expect(tid(page, "map-legend").locator("li")).to_have_count(9)
     # The site layer comes with the bundled swisstopo aerial photo and its attribution.
@@ -637,7 +641,7 @@ def verify_archive(path: Path, photos: list[bytes], reference: bytes) -> str:
                          "metadata/measurements.json", "corrections/corrections.json"):
             check(root + required in names, f"contains {required}")
         manifest = json.loads(z.read(root + "manifest.json"))
-        check(manifest["format"] == "school-twin-scan" and manifest["formatVersion"] == "1.2.0", "manifest format and version")
+        check(manifest["format"] == "school-twin-scan" and manifest["formatVersion"] == "1.3.0", "manifest format and version")
         check(manifest["counts"] == {"areas": 14, "photos": 2, "measurements": 1, "corrections": 1},
               f"manifest counts {manifest['counts']}")
         check(manifest["part"] == {"index": 1, "total": 1}, "single part")

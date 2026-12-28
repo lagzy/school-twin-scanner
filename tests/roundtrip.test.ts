@@ -152,7 +152,7 @@ describe('scan archive export', () => {
     const manifest = JSON.parse(text('manifest.json')) as Manifest;
     const photos = JSON.parse(text('metadata/photos.json')) as PhotoMeta[];
     expect(manifest.format).toBe('school-twin-scan');
-    expect(manifest.formatVersion).toBe('1.2.0');
+    expect(manifest.formatVersion).toBe('1.3.0');
     expect(manifest.part).toEqual({ index: 1, total: 1 });
     expect(manifest.imageExport).toEqual({ mode: 'original', maxLongEdgePx: null, jpegQuality: null });
     expect(manifest.exportedAt).toBe('2026-12-17T15:00:00.000Z');

@@ -1180,6 +1180,71 @@ label.row {
   stroke-dasharray: 2 1.5;
 }
 
+/* Interior plan */
+.plan-floors {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.plan-floor {
+  min-width: 56px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.plan-floor.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.plan-house {
+  fill: var(--surface-2);
+  stroke: var(--text);
+  stroke-width: 4;
+}
+
+.plan-room {
+  fill-opacity: 0.82;
+  stroke: #16202b;
+  stroke-width: 2;
+}
+
+.plan-door {
+  stroke: var(--surface);
+  stroke-width: 4;
+}
+
+.plan-door.entrance {
+  stroke: var(--danger);
+  stroke-width: 6;
+}
+
+.plan-label,
+.plan-count {
+  fill: #0b1118;
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.plan-count {
+  font-size: 9px;
+  font-weight: 400;
+}
+
+.plan-pin {
+  pointer-events: none;
+}
+
+.plan-pin circle {
+  fill: #0b1118;
+}
+
 /* A background image makes the grid lines less prominent. */
 .map.has-bg .map-gridline {
   opacity: 0.25;

@@ -13,6 +13,23 @@ interface Outcome {
 
 function ResultLines({ result }: { result: ImportResult }) {
   const { t, formatDate } = useApp();
+  if (result.kind === 'plan') {
+    return (
+      <>
+        <strong>{t('import.planTitle')}</strong>
+        <br />
+        {t('import.planRooms', { rooms: result.rooms, doors: result.doors, added: result.areasAdded })}
+        {result.noLongerDrawn.length > 0 ? (
+          <>
+            <br />
+            {t('import.planGone', { names: result.noLongerDrawn.join(', ') })}
+          </>
+        ) : null}
+        <br />
+        <a href="#/map">{t('import.planShow')}</a>
+      </>
+    );
+  }
   if (result.kind === 'progress') {
     return (
       <>
@@ -90,12 +107,13 @@ export function ImportScreen() {
         <ul className="bullets">
           <li>{t('import.kindScan')}</li>
           <li>{t('import.kindProgress')}</li>
+          <li>{t('import.kindPlan')}</li>
         </ul>
         <input
           ref={fileInput}
           className="visually-hidden"
           type="file"
-          accept=".zip,application/zip,application/x-zip-compressed"
+          accept=".zip,.json,application/zip,application/x-zip-compressed,application/json"
           multiple
           tabIndex={-1}
           data-testid="import-input"

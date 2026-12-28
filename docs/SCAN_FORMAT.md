@@ -1,4 +1,4 @@
-# Scan archive and progress pack formats (v1.2.0)
+# Scan archive and progress pack formats (v1.3.0)
 
 Authoritative contract between the scanner PWA (`scanner-app/`, public repo) and the ingest
 pipeline (`pipeline/`, private workspace). Both sides implement exactly this. Changing a
@@ -46,7 +46,8 @@ School_Scan_Day_001/
 ├── metadata/
 │   ├── areas.json
 │   ├── photos.json
-│   └── measurements.json
+│   ├── measurements.json
+│   └── plan.json            (optional, §5)
 ├── exterior/
 │   └── <areaId>/<photoId>.jpg
 ├── interior/
@@ -67,7 +68,7 @@ take the path from `photoIndex`, never build it from the id.
 ```json
 {
   "format": "school-twin-scan",
-  "formatVersion": "1.2.0",
+  "formatVersion": "1.3.0",
   "app": { "name": "school-twin-scanner", "version": "0.3.0" },
   "exportedAt": "2026-12-17T15:00:00.000Z",
   "session": {
@@ -248,3 +249,30 @@ Import in the app: area `status`, `notes` and model references are taken from th
 `id`, models and previews are stored locally for the viewer. Photos, measurements and
 user notes in the app are never changed by a progress pack. A model path may be `null`
 when the pack was built without models to stay under an upload limit.
+
+## 5. Interior plan (optional, since 1.3.0)
+
+`metadata/plan.json` tells where every room, door and staircase is. It is drawn in the plan drawing page,
+imported into the app as a plain JSON file and carried by every part of every later export. It is not named in
+`manifest.files`; readers without plan support ignore it, a broken plan never invalidates an archive.
+
+```json
+{
+  "format": "school-twin-plan", "version": 1, "updatedAt": "2026-12-28T12:00:00.000Z",
+  "buildings": [ { "id": "main-building", "name": "Main Building", "footprint": [[0, 0], [12, 0], [12, 8], [0, 8]],
+                   "storeyHeightM": 3.3, "entranceSteps": 1 } ],
+  "rooms": [ { "areaId": "main-eg-room-1", "buildingId": "main-building", "level": 0, "kind": "room",
+               "name": "Room 1", "outline": [[0, 2.5], [7, 2.5], [7, 8], [0, 8]], "measured": false,
+               "tags": ["Piano"], "notes": "" } ],
+  "doors": [ { "id": "d1", "buildingId": "main-building", "level": 0, "kind": "door", "at": [3, 2.5],
+               "direction": [1, 0], "widthM": 0.9 } ],
+  "labels": [ { "id": "l1", "buildingId": "main-building", "level": 0, "at": [9, 1], "text": "Vending machine" } ]
+}
+```
+
+- Coordinates are site metres: x east, y north, one origin for the whole site. `level` 0 is the ground floor.
+- `kind` of a room: `room`, `hallway`, `staircase`, `custom`; of a door: `door`, `entrance` (in an outer wall),
+  `passage` (no leaf). `direction` is the unit vector along the wall.
+- `rooms[].areaId` is an area of `areas.json`. It stays the same when a room is renamed or moved.
+- The plan is a **sketch from memory**: it decides the place of a room and what a door joins, it is never a
+  measurement. The newer `updatedAt` wins everywhere.

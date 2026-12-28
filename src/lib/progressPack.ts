@@ -5,6 +5,7 @@
  */
 import { emitChange, getDb, modelKey } from './db';
 import { bytesToBlob, fromUtf8 } from './hash';
+import { GENERIC_INTERIOR_IDS, getPlan } from './plan';
 import type { Area, ModelSlot, StoredRecommendations } from './types';
 import { ArchiveError, parseProgressPack } from './validation';
 import { openZip, readEntry, type ZipFile } from './zipReader';
@@ -58,6 +59,8 @@ export async function importProgressZip(zip: ZipFile, now: Date = new Date()): P
   };
 
   const skippedAreas = new Set<string>();
+  // The pipeline still knows the generic interior areas that the rooms of a plan replaced here.
+  const replaced = new Set((await getPlan()) ? GENERIC_INTERIOR_IDS : []);
   {
     const tx = db.transaction(['areas', 'areaProgress', 'corrections', 'kv'], 'readwrite');
     const areas = tx.objectStore('areas');
@@ -76,6 +79,10 @@ export async function importProgressZip(zip: ZipFile, now: Date = new Date()): P
         continue;
       }
       const existing = await areas.get(pa.id);
+      if (!existing && replaced.has(pa.id) && !pa.photoCount) {
+        skippedAreas.add(pa.id);
+        continue;
+      }
       if (existing) {
         await areas.put({ ...existing, status: pa.status });
         result.areasUpdated++;

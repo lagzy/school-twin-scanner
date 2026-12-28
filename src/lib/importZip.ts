@@ -10,6 +10,7 @@ import {
 } from './db';
 import { bytesToBlob, fromUtf8, sha256Hex } from './hash';
 import { mimeForPath } from './image';
+import { getPlan, importPlan, importPlanFile, parsePlan, PLAN_PATH, type PlanImportResult, type SchoolPlan } from './plan';
 import { importProgressZip, type ProgressImportResult } from './progressPack';
 import { seedAreas } from './seed';
 import type {
@@ -40,6 +41,8 @@ export interface ValidatedScanArchive {
   photos: PhotoMeta[];
   measurements: Measurement[];
   corrections: Correction[];
+  /** Interior plan carried since format 1.3.0. */
+  plan: SchoolPlan | null;
   /** Image entries this part carries, already checked for size and SHA-256. */
   carried: Array<{ index: PhotoIndexEntry; entry: ZipEntry }>;
 }
@@ -166,7 +169,8 @@ export async function validateScanZip(zip: ZipFile): Promise<ValidatedScanArchiv
     carried.push({ index, entry });
   }
 
-  return { zip, root, manifest, areas, photos, measurements, corrections, carried };
+  const plan = zip.byName.has(`${root}/${PLAN_PATH}`) ? parsePlan(await readJson(zip, root, PLAN_PATH)) : null;
+  return { zip, root, manifest, areas, photos, measurements, corrections, plan, carried };
 }
 
 export async function validateScanArchive(file: Blob): Promise<ValidatedScanArchive> {
@@ -345,6 +349,10 @@ export async function importScanZip(zip: ZipFile, opts: ImportOptions = {}): Pro
   for (const p of archive.photos) {
     if ((await db.getKey('photos', p.id)) === undefined) result.photosInOtherParts++;
   }
+  if (archive.plan) {
+    const local = await getPlan();
+    if (!local || local.updatedAt < archive.plan.updatedAt) await importPlan(archive.plan);
+  }
   emitChange();
   return result;
 }
@@ -353,10 +361,11 @@ export async function importScanArchive(file: Blob, opts: ImportOptions = {}): P
   return importScanZip(await openZip(file), opts);
 }
 
-export type ImportResult = ScanImportResult | ProgressImportResult;
+export type ImportResult = ScanImportResult | ProgressImportResult | PlanImportResult;
 
-/** Imports either kind of archive; a ZIP that is neither is refused with a clear error. */
+/** Imports either kind of archive or an interior plan (JSON); anything else is refused with a clear error. */
 export async function importArchive(file: Blob, opts: ImportOptions = {}): Promise<ImportResult> {
+  if (fromUtf8(new Uint8Array(await file.slice(0, 64).arrayBuffer())).trimStart().startsWith('{')) return importPlanFile(file);
   const zip = await openZip(file);
   if (zip.byName.has('progress.json')) return importProgressZip(zip);
   return importScanZip(zip, opts);

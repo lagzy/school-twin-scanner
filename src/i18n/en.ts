@@ -257,6 +257,17 @@ export const en = {
     'Built in is an aerial photo by swisstopo (© swisstopo, SWISSIMAGE). Your own image replaces it and stays on this device only.',
   'map.backgroundOwn': 'Choose own image',
   'map.backgroundReset': 'Built-in aerial',
+  'map.side': 'Outdoors or indoors',
+  'map.outdoor': 'Outdoors',
+  'map.indoor': 'Indoors',
+  'plan.buildings': 'Buildings',
+  'plan.floors': 'Floor',
+  'plan.empty': 'The plan has no rooms yet.',
+  'plan.missing': 'No interior plan loaded yet. Draw it in the plan drawing page on a computer, send the file innenplan.json to the phone and load it here.',
+  'plan.load': 'Load plan',
+  'plan.replace': 'Load a new plan',
+  'plan.date': 'Plan of {date}. A sketch, not a measurement.',
+  'plan.hint': 'Tap a room to open it and take photos there. Gaps in the walls are doors, red ones are entrances.',
   'map.disclaimer':
     'Schematic map, not to scale. Pick an aerial photo as background to see the real layout; the shapes show progress.',
   'map.edit': 'Edit map',
@@ -353,10 +364,15 @@ export const en = {
   'export.warn.part_exceeds_limit':
     '{subject} is larger than the chosen size because a single image exceeds it.',
 
-  'import.choose': 'Choose ZIP files',
+  'import.choose': 'Choose files',
   'import.hint':
     'Multi-part exports: pick all parts, together or one after the other. Records already on the device are not duplicated.',
-  'import.intro': 'Two kinds of files can be imported:',
+  'import.intro': 'Three kinds of files can be imported:',
+  'import.kindPlan': 'Interior plan from the plan drawing page (innenplan.json): creates an area for every room drawn. Photos stay.',
+  'import.planTitle': 'Interior plan loaded',
+  'import.planRooms': '{rooms} rooms, {doors} doors. {added} areas created.',
+  'import.planGone': 'No longer in the plan, but still on this device: {names}',
+  'import.planShow': 'Show on the map',
   'import.kindProgress':
     'Progress pack from the pipeline (School_Progress_….zip): updates status, models and correction results.',
   'import.kindScan': 'Scan archive exported by this app: restores sessions, photos, measurements and corrections.',

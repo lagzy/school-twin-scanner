@@ -22,13 +22,18 @@ import {
 import { blobBytes, bytesToBlob } from '../../lib/hash';
 import { recommendNext } from '../../lib/recommend';
 import { BUILTIN_BACKGROUNDS, MAP_GRID, MAP_SHORT_LABELS } from '../../lib/seed';
+import { GENERIC_INTERIOR_IDS, getPlan } from '../../lib/plan';
 import { AREA_STATUSES, ROOT_AREA_IDS, type Area, type MapLayer, type MapRect } from '../../lib/types';
+import { IndoorPlan } from './IndoorPlan';
 
 const MIN_SIZE = 2;
 /** Drawing units per grid unit, so text sizes stay well above one unit. */
 const U = 10;
 const DEFAULT_SIZE = { w: 6, h: 4 };
 type MapMode = 'status' | 'heat';
+type Side = 'outdoor' | 'indoor';
+/** Stays chosen when one comes back from an area. */
+let lastSide: Side = 'outdoor';
 
 interface Drag {
   areaId: string;
@@ -420,7 +425,9 @@ function LayerSheet({ layer, onClose }: { layer: MapLayer; onClose: () => void }
 export function MapScreen() {
   const { t, areaName, layerName, formatDate } = useApp();
   const errorText = useErrorText();
-  const layers = useLive(listLayers);
+  const allLayers = useLive(listLayers);
+  const plan = useLive(getPlan);
+  const [side, setSide] = useState<Side>(lastSide);
   const areas = useLive(listAreas);
   const counts = useLive(photoCountsByArea);
   const pipeline = useLive(getRecommendations);
@@ -432,6 +439,9 @@ export function MapScreen() {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<MapMode>('status');
 
+  // The built-in floor layers belong indoors; a loaded plan takes their place.
+  const layers = allLayers?.filter((l) => GENERIC_INTERIOR_IDS.includes(l.id) === (side === 'indoor'));
+  const showsPlan = side === 'indoor' && Boolean(plan);
   const layer = layers?.find((l) => l.id === layerId) ?? layers?.[0];
   const builtIn = layer ? BUILTIN_BACKGROUNDS[layer.id] : undefined;
   const showsBuiltIn = layer !== undefined && layer.background === null && builtIn !== undefined;
@@ -439,10 +449,11 @@ export function MapScreen() {
     setSelected(null);
   }, [layerId, editing]);
 
-  if (!layers || !areas || !counts || !layer) return <Screen title={t('tab.map')}>{null}</Screen>;
+  if (!allLayers || !layers || !areas || !counts || !layer || plan === undefined) return <Screen title={t('tab.map')}>{null}</Screen>;
 
   const scannable = areas.filter((a) => !ROOT_AREA_IDS.includes(a.id));
-  const unplaced = scannable.filter((a) => a.map === null || !layers.some((l) => l.id === a.map?.layer));
+  const drawn = new Set(plan?.rooms.map((r) => r.areaId));
+  const unplaced = scannable.filter((a) => !drawn.has(a.id) && (a.map === null || !allLayers.some((l) => l.id === a.map?.layer)));
   const selectedArea = scannable.find((a) => a.id === selected && a.map?.layer === layer.id);
   const next = recommendNext(areas, counts, 8);
   const byId = new Map(areas.map((a) => [a.id, a]));
@@ -474,7 +485,7 @@ export function MapScreen() {
   return (
     <Screen
       title={t('tab.map')}
-      action={
+      action={side === 'indoor' ? undefined : (
         <button
           type="button"
           className={editing ? 'icon-btn active' : 'icon-btn'}
@@ -485,13 +496,41 @@ export function MapScreen() {
         >
           <Icon name={editing ? 'check' : 'edit'} />
         </button>
-      }
+      )}
     >
-      <Notice kind="warn" testId="map-disclaimer">
-        {t('map.disclaimer')}
-      </Notice>
+      <div className="map-mode" role="group" aria-label={t('map.side')}>
+        {(['outdoor', 'indoor'] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={side === s ? 'seg active' : 'seg'}
+            aria-pressed={side === s}
+            data-testid={`map-side-${s}`}
+            onClick={() => {
+              lastSide = s;
+              setSide(s);
+              setEditing(false);
+            }}
+          >
+            {t(`map.${s}`)}
+          </button>
+        ))}
+      </div>
+      {side === 'indoor' ? null : (
+        <Notice kind="warn" testId="map-disclaimer">
+          {t('map.disclaimer')}
+        </Notice>
+      )}
+      {side === 'indoor' && !plan ? (
+        <section className="card" data-testid="plan-missing">
+          <p>{t('plan.missing')}</p>
+          <a className="btn primary" href="#/import">
+            <Icon name="import" size={20} /> {t('plan.load')}
+          </a>
+        </section>
+      ) : null}
 
-      <div className="layer-tabs" role="tablist" aria-label={t('map.layers')}>
+      {side === 'indoor' ? null : <div className="layer-tabs" role="tablist" aria-label={t('map.layers')}>
         {layers.map((l) => (
           <button
             key={l.id}
@@ -508,9 +547,9 @@ export function MapScreen() {
         <button type="button" className="layer-tab" aria-label={t('map.addLayer')} data-testid="layer-add" onClick={() => setSheet('new-layer')}>
           <Icon name="plus" size={18} />
         </button>
-      </div>
+      </div>}
 
-      <div className="map-mode" role="group" aria-label={t('map.mode')}>
+      {side === 'indoor' && !plan ? null : <div className="map-mode" role="group" aria-label={t('map.mode')}>
         <button
           type="button"
           className={mode === 'status' ? 'seg active' : 'seg'}
@@ -529,9 +568,9 @@ export function MapScreen() {
         >
           {t('map.modeHeat')}
         </button>
-      </div>
+      </div>}
 
-      <div className="map-wrap card flush">
+      {side === 'indoor' ? plan && <IndoorPlan plan={plan} areas={areas} counts={counts} mode={mode} /> : <div className="map-wrap card flush">
         <MapCanvas
           layer={layer}
           areas={scannable}
@@ -541,8 +580,18 @@ export function MapScreen() {
           mode={mode}
           onSelect={setSelected}
         />
-      </div>
-      <p className="hint">{editing ? t('map.editHint') : t('map.viewHint')}</p>
+      </div>}
+      {side === 'indoor' && !plan ? null : (
+        <p className="hint">{showsPlan ? t('plan.hint') : editing ? t('map.editHint') : t('map.viewHint')}</p>
+      )}
+      {showsPlan ? (
+        <p className="hint map-bg-tip">
+          <span data-testid="plan-date">{t('plan.date', { date: formatDate(plan!.updatedAt) })}</span>
+          <a className="btn small" href="#/import">
+            {t('plan.replace')}
+          </a>
+        </p>
+      ) : null}
       {showsBuiltIn && builtIn ? (
         <p className="hint map-bg-tip" data-testid="map-background-tip">
           <span data-testid="map-attribution">{builtIn.attribution}</span>
@@ -551,7 +600,7 @@ export function MapScreen() {
           </button>
         </p>
       ) : null}
-      {!layer.background && !builtIn ? (
+      {!layer.background && !builtIn && side === 'outdoor' ? (
         <p className="hint map-bg-tip" data-testid="map-background-tip">
           <span>{t('map.backgroundTip')}</span>
           <button type="button" className="btn small" data-testid="map-background-open" onClick={() => setSheet('layer')}>
