@@ -4,6 +4,7 @@ import { Icon } from '../../components/icons';
 import { Notice, Screen, useErrorText } from '../../components/ui';
 import { makeThumbnail } from '../../lib/image';
 import { importArchive, type ImportResult } from '../../lib/importZip';
+import { showIndoorMap } from '../map/MapScreen';
 
 interface Outcome {
   fileName: string;
@@ -26,7 +27,7 @@ function ResultLines({ result }: { result: ImportResult }) {
           </>
         ) : null}
         <br />
-        <a href="#/map">{t('import.planShow')}</a>
+        <a href="#/map" onClick={showIndoorMap}>{t('import.planShow')}</a>
       </>
     );
   }

@@ -3,7 +3,7 @@ import { unzipSync } from 'fflate';
 import { addPhoto, getArea, listAreas, listPhotos, startSession, updateArea } from '../src/lib/db';
 import { buildPart, planExport } from '../src/lib/exportZip';
 import { importArchive } from '../src/lib/importZip';
-import { getPlan, importPlan, parsePlan, planView, type SchoolPlan } from '../src/lib/plan';
+import { getPlan, importPlan, parsePlan, planView, stairLines, type SchoolPlan } from '../src/lib/plan';
 import { bytesOf, DEVICE_SAMPLE, fakeJpeg, resetDb } from './helpers';
 
 /** An invented house; real plans never come into this repository. */
@@ -19,6 +19,7 @@ function plan(): SchoolPlan {
       { ...room, areaId: 'house-1og-room-7', level: 1, kind: 'room', name: 'Room 7', outline: [[0, 0], [4, 4], [2, 6], [-2, 2]], tags: ['Piano'] },
     ],
     doors: [{ id: 'd1', buildingId: 'house', level: 0, kind: 'entrance', at: [5, 5], direction: [0.7071, 0.7071], widthM: 1.8 }],
+    stairs: [{ id: 's1', buildingId: 'house', level: 0, at: [2, 3], direction: [0.7071, 0.7071], widthM: 2, lengthM: 4, form: 'return', turn: 'left', rise: 'storey', steps: null }],
     labels: [],
   };
 }
@@ -27,6 +28,19 @@ const asFile = (value: unknown): Blob => new Blob([JSON.stringify(value)], { typ
 beforeEach(resetDb);
 
 describe('interior plan', () => {
+  it('reads plans without stairs and refuses broken ones', () => {
+    const { stairs, ...before } = plan();
+    expect(parsePlan(before).stairs).toBeUndefined();
+    expect(() => parsePlan({ ...before, stairs: [{ ...stairs![0], direction: null }] })).toThrow(/s1/);
+  });
+
+  it('turns the arrow of a half-turn flight to the side it is drawn for', () => {
+    const up = { ...plan().stairs![0]!, at: [0, 0] as [number, number], direction: [0, 1] as [number, number] };
+    const end = (turn: 'left' | 'right'): number => stairLines({ ...up, turn }).arrow.at(-1)![0];
+    expect(end('left')).toBeLessThan(0);      // walking north, left is west
+    expect(end('right')).toBeGreaterThan(0);
+  });
+
   it('turns rooms into areas and replaces the generic interior areas', async () => {
     const result = await importArchive(asFile(plan()));
     expect(result).toMatchObject({ kind: 'plan', rooms: 2, doors: 1, areasAdded: 2, noLongerDrawn: [] });

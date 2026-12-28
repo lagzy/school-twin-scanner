@@ -38,14 +38,29 @@ function area(
   return { id, name, domain, kind, parentId, status: 'not_started', custom: false, notes, map };
 }
 
+/** Bounding boxes of the simplified outlines seeded before database version 2. */
+const OLD_SHAPES: Record<string, readonly number[]> = {
+  turnhalle: [8.26, 5.01, 5.26, 4.52],
+  'arena-school': [8.05, 12.84, 4.0, 4.63],
+  'widmermatte-school': [9.19, 9.61, 4.82, 5.99],
+  'arena-hall': [5.62, 11.84, 2.94, 2.75],
+  playground: [4.2, 7.71, 7.75, 7.08],
+};
+
+/** The current outline for an area that still has its first seeded one, else null (moved by hand). */
+export function renewedShape(area: Area): MapRect | null {
+  const m = area.map;
+  if (!m || m.rot || OLD_SHAPES[area.id]?.join() !== [m.x, m.y, m.w, m.h].join()) return null;
+  return seedAreas().find((a) => a.id === area.id)?.map ?? null;
+}
 /** Seeded tree: School > Exterior > {…} and School > Interior > {…}. */
 export function seedAreas(): Area[] {
   return [
     area('school', 'School', 'exterior', 'site', null),
     area('exterior', 'Exterior', 'exterior', 'site', 'school'),
-    // Outlines are the official building footprints (swisstopo VECTOR25 / AV, fetched
-    // 18.12.2026) in grid units of the bundled swisstopo aerial photo (50 px per unit,
-    // north up). The Pausenplatz is the open paved area between them. Shapes share edges
+    // Outlines are the building edges of the bundled swisstopo aerial photo (surveyed roof
+    // corners of swissBUILDINGS3D) in grid units (50 px per unit, north up). The Pausenplatz
+    // is the open paved area between them. Shapes share edges
     // but do not overlap; x/y/w/h is the bounding box of each outline.
     area(
       'turnhalle',
@@ -58,19 +73,25 @@ export function seedAreas(): Area[] {
       // the Turnhalle and is not mapped (Vlad does not scan it).
       {
         layer: 'site',
-        x: 8.26,
-        y: 5.01,
-        w: 5.26,
-        h: 4.52,
-        labelAt: [10.7, 7.1],
+        x: 8.24,
+        y: 4.55,
+        w: 5.5,
+        h: 4.57,
+        labelAt: [11.0, 6.6],
         points: [
           [
-            [10.31, 5.01],
-            [13.52, 7.46],
-            [11.95, 9.53],
-            [10.32, 8.29],
-            [9.85, 8.91],
-            [8.26, 7.71],
+            [10.28, 4.55],
+            [11.96, 5.91],
+            [13.12, 6.8],
+            [13.3, 6.58],
+            [13.74, 6.94],
+            [12.09, 9.12],
+            [11.25, 8.44],
+            [10.69, 8.05],
+            [10.25, 7.3],
+            [9.79, 7.87],
+            [9.97, 8.48],
+            [8.24, 7.08],
           ],
         ],
       },
@@ -78,50 +99,67 @@ export function seedAreas(): Area[] {
     ),
     area('arena-school', 'Schulhaus Arena', 'exterior', 'building', 'exterior', {
       layer: 'site',
-      x: 8.05,
-      y: 12.84,
-      w: 4.0,
-      h: 4.63,
-      labelAt: [10.05, 15.2],
+      x: 7.65,
+      y: 12.52,
+      w: 4.2,
+      h: 4.86,
+      labelAt: [10.1, 15.7],
       points: [
         [
-          [9.64, 12.84],
-          [10.9, 15.6],
-          [12.05, 16.55],
-          [11.3, 17.47],
-          [8.05, 14.79],
+          [9.28, 12.66],
+          [9.69, 12.99],
+          [10.07, 12.52],
+          [10.96, 13.24],
+          [10.58, 13.71],
+          [10.46, 13.91],
+          [11.13, 14.45],
+          [10.66, 15.2],
+          [10.67, 15.46],
+          [11.85, 16.43],
+          [11.09, 17.38],
+          [9.04, 15.75],
+          [8.53, 15.45],
+          [7.65, 14.7],
         ],
       ],
     }),
     area('widmermatte-school', 'Schulhaus Widmermatte', 'exterior', 'building', 'exterior', {
       layer: 'site',
-      x: 9.19,
-      y: 9.61,
-      w: 4.82,
-      h: 5.99,
-      labelAt: [11.8, 11.3],
+      x: 8.98,
+      y: 9.51,
+      w: 4.68,
+      h: 4.79,
+      labelAt: [12.0, 11.1],
       points: [
         [
-          [9.19, 12.42],
-          [11.39, 9.61],
-          [14.01, 11.58],
-          [10.9, 15.6],
-          [9.64, 12.84],
+          [11.32, 9.51],
+          [12.04, 10.08],
+          [11.65, 10.58],
+          [12.51, 11.27],
+          [12.9, 10.78],
+          [13.66, 11.38],
+          [11.32, 14.3],
+          [10.58, 13.71],
+          [10.96, 13.24],
+          [10.07, 12.52],
+          [9.69, 12.99],
+          [9.28, 12.66],
+          [8.98, 12.42],
         ],
       ],
     }),
     area('arena-hall', 'Gemeindesaal Arena', 'exterior', 'building', 'exterior', {
       layer: 'site',
-      x: 5.62,
-      y: 11.84,
-      w: 2.94,
-      h: 2.75,
+      x: 5.91,
+      y: 12.31,
+      w: 2.47,
+      h: 2.24,
       points: [
         [
-          [5.62, 12.84],
-          [6.44, 11.84],
-          [8.56, 13.59],
-          [7.75, 14.59],
+          [6.76, 12.31],
+          [8.38, 13.61],
+          [7.49, 14.55],
+          [5.91, 13.36],
         ],
       ],
     }),
@@ -130,29 +168,27 @@ export function seedAreas(): Area[] {
     area('playground', 'Pausenplatz', 'exterior', 'outdoor', 'exterior', {
       layer: 'site',
       x: 4.2,
-      y: 7.71,
-      w: 7.75,
-      h: 7.08,
+      y: 7.08,
+      w: 7.12,
+      h: 7.62,
       labelAt: [6.5, 10.4],
       points: [
         [
-          [4.4, 13.5],
-          [4.2, 12.3],
-          [4.7, 10.9],
-          [6.0, 9.2],
-          [7.5, 7.75],
-          [8.26, 7.71],
-          [9.85, 8.91],
-          [10.32, 8.29],
-          [11.95, 9.53],
-          [11.39, 9.61],
-          [9.19, 12.42],
-          [9.64, 12.84],
-          [8.05, 14.79],
-          [7.75, 14.59],
-          [8.56, 13.59],
-          [6.44, 11.84],
-          [5.62, 12.84],
+          [4.41, 13.56],
+          [4.2, 12.37],
+          [4.68, 10.96],
+          [5.96, 9.25],
+          [7.45, 7.78],
+          [8.24, 7.08],
+          [9.97, 8.48],
+          [11.32, 9.51],
+          [8.98, 12.42],
+          [9.28, 12.66],
+          [7.65, 14.7],
+          [7.49, 14.55],
+          [8.38, 13.61],
+          [6.76, 12.31],
+          [5.91, 13.36],
         ],
       ],
     }),

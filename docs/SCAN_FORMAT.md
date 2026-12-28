@@ -260,12 +260,14 @@ imported into the app as a plain JSON file and carried by every part of every la
 {
   "format": "school-twin-plan", "version": 1, "updatedAt": "2026-12-28T12:00:00.000Z",
   "buildings": [ { "id": "main-building", "name": "Main Building", "footprint": [[0, 0], [12, 0], [12, 8], [0, 8]],
-                   "storeyHeightM": 3.3, "entranceSteps": 1 } ],
+                   "holes": [], "storeyHeightM": 3.3, "entranceSteps": 1 } ],
   "rooms": [ { "areaId": "main-eg-room-1", "buildingId": "main-building", "level": 0, "kind": "room",
-               "name": "Room 1", "outline": [[0, 2.5], [7, 2.5], [7, 8], [0, 8]], "measured": false,
+               "name": "Room 1", "outline": [[0, 2.5], [7, 2.5], [7, 8], [0, 8]], "measured": false, "stepsUp": 0,
                "tags": ["Piano"], "notes": "" } ],
   "doors": [ { "id": "d1", "buildingId": "main-building", "level": 0, "kind": "door", "at": [3, 2.5],
                "direction": [1, 0], "widthM": 0.9 } ],
+  "stairs": [ { "id": "s1", "buildingId": "main-building", "level": 0, "at": [11, 1.2], "direction": [-1, 0],
+                "widthM": 1.5, "lengthM": 5, "form": "straight", "turn": "left", "rise": "storey", "steps": null } ],
   "labels": [ { "id": "l1", "buildingId": "main-building", "level": 0, "at": [9, 1], "text": "Vending machine" } ]
 }
 ```
@@ -273,6 +275,11 @@ imported into the app as a plain JSON file and carried by every part of every la
 - Coordinates are site metres: x east, y north, one origin for the whole site. `level` 0 is the ground floor.
 - `kind` of a room: `room`, `hallway`, `staircase`, `custom`; of a door: `door`, `entrance` (in an outer wall),
   `passage` (no leaf). `direction` is the unit vector along the wall.
+- `stairs` (optional): `at` is the middle of the lowest step, `direction` the unit vector of the way up, `lengthM`
+  and `widthM` the ground the whole flight covers. `form` `return` has a landing and comes back beside its foot on the
+  `turn` side. `rise` `storey` leads to the next level, `steps` climbs `steps` steps of 0.17 m. A flight whose middle
+  lies in no room is outside.
+- Optional: `buildings[].holes` are inner courtyards; `rooms[].stepsUp` lifts (or lowers) a floor against its storey, in steps.
 - `rooms[].areaId` is an area of `areas.json`. It stays the same when a room is renamed or moved.
 - The plan is a **sketch from memory**: it decides the place of a room and what a door joins, it is never a
   measurement. The newer `updatedAt` wins everywhere.

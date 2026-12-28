@@ -7,7 +7,7 @@ import { sha256Hex, bytesToBlob } from './hash';
 import { sessionNameForDay, newId, newUuid, uniqueSlug } from './ids';
 import { extForMime, readImageSize, sniffMime, type ImageSize } from './image';
 import { NOT_REQUESTED_SAMPLE } from './sensors';
-import { seedAreas, seedLayers } from './seed';
+import { renewedShape, seedAreas, seedLayers } from './seed';
 import {
   DEFAULT_SETTINGS,
   ROOT_AREA_IDS,
@@ -33,7 +33,8 @@ import {
 import { isValidSessionName } from './validation';
 
 const DB_NAME = 'school-twin-scanner';
-const DB_VERSION = 1;
+/** 2 = exact building outlines on the site map. */
+const DB_VERSION = 2;
 
 interface TwinSchema extends DBSchema {
   areas: { key: string; value: Area };
@@ -60,7 +61,15 @@ export function getDb(): Promise<TwinDb> {
     let opening: Promise<TwinDb>;
     try {
       opening = openDB<TwinSchema>(DB_NAME, DB_VERSION, {
-      upgrade(db, _oldVersion, _newVersion, tx) {
+      async upgrade(db, oldVersion, _newVersion, tx) {
+        if (oldVersion === 1) {
+          const areas = tx.objectStore('areas');
+          for (const area of await areas.getAll()) {
+            const map = renewedShape(area);
+            if (map) await areas.put({ ...area, map });
+          }
+          return;
+        }
         db.createObjectStore('areas', { keyPath: 'id' });
         db.createObjectStore('sessions', { keyPath: 'id' });
         const photos = db.createObjectStore('photos', { keyPath: 'id' });

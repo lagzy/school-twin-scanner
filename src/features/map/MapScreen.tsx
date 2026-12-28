@@ -35,6 +35,11 @@ type Side = 'outdoor' | 'indoor';
 /** Stays chosen when one comes back from an area. */
 let lastSide: Side = 'outdoor';
 
+/** The next visit of the map starts with the interior plan. */
+export function showIndoorMap(): void {
+  lastSide = 'indoor';
+}
+
 interface Drag {
   areaId: string;
   mode: 'move' | 'resize' | 'rotate';

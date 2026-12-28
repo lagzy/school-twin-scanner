@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../../components/app';
 import { navigate } from '../../components/router';
 import { coverageFraction, heatColor, photoTarget } from '../../lib/coverage';
-import { boundsOf, floorName, planView, type Point, type SchoolPlan } from '../../lib/plan';
+import { boundsOf, floorName, planView, stairLines, type Point, type SchoolPlan } from '../../lib/plan';
 import type { Area } from '../../lib/types';
 
 /** Drawing units per metre. */
@@ -92,7 +92,12 @@ export function IndoorPlan({
           aria-label={`${building.name}, ${floorName(level)}`}
           data-testid="plan-canvas"
         >
-          <polygon points={ring(building.footprint)} className="plan-house" />
+          <defs>
+            <marker id="plan-up" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto">
+              <path d="M0 0L6 3L0 6z" />
+            </marker>
+          </defs>
+          <path d={[building.footprint, ...(building.holes ?? [])].map((r) => `M${ring(r)}Z`).join('')} fillRule="evenodd" className="plan-house" />
           {plan.rooms.filter(here).map((room) => {
             const n = counts[room.areaId] ?? 0;
             const box = boundsOf(room.outline.map(at));
@@ -121,6 +126,15 @@ export function IndoorPlan({
                     {mode === 'heat' ? `${n}/${photoTarget(room.kind)}` : n}
                   </text>
                 ) : null}
+              </g>
+            );
+          })}
+          {(plan.stairs ?? []).filter(here).map((s) => {
+            const { corners, arrow } = stairLines(s);
+            return (
+              <g key={s.id} className="plan-stairs" data-testid={`plan-stairs-${s.id}`}>
+                <polygon points={ring(corners)} />
+                <polyline points={ring(arrow)} markerEnd="url(#plan-up)" />
               </g>
             );
           })}

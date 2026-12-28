@@ -33,7 +33,7 @@ import {
 import { slugify, uniqueSlug } from '../src/lib/ids';
 import { extForMime, readImageSize, sniffMime } from '../src/lib/image';
 import { overallProgress, recommendNext, statusCounts } from '../src/lib/recommend';
-import { BUILTIN_BACKGROUNDS, MAP_GRID, seedAreas, seedLayers } from '../src/lib/seed';
+import { BUILTIN_BACKGROUNDS, MAP_GRID, renewedShape, seedAreas, seedLayers } from '../src/lib/seed';
 import { pointInShape, rectCenter, shapeRings, shapesOverlap } from '../src/lib/coverage';
 import { APP_VERSION, AREA_STATUSES, type Area } from '../src/lib/types';
 import { AREA_ID_RE, isSafeEntryPath, isValidSessionName } from '../src/lib/validation';
@@ -225,6 +225,14 @@ describe('areas', () => {
       const at = s.labelAt ? { x: s.labelAt[0], y: s.labelAt[1] } : rectCenter(s);
       expect(pointInShape(s, at), `${s.id} label inside its shape`).toBe(true);
     }
+  });
+
+  it('replaces the first outlines on devices that already have them, but no shape moved by hand', () => {
+    const hall = seedAreas().find((a) => a.id === 'arena-hall')!;
+    const old = { ...hall, map: { layer: 'site', x: 5.62, y: 11.84, w: 2.94, h: 2.75 } };
+    expect(renewedShape(old)).toEqual(hall.map);
+    expect(renewedShape({ ...old, map: { ...old.map, x: 6 } })).toBeNull();
+    expect(renewedShape(hall)).toBeNull();
   });
 
   it('adds custom areas below a parent with a unique id and the parent domain', async () => {

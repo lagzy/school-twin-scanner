@@ -18,6 +18,8 @@ export interface PlanBuilding {
   id: string;
   name: string;
   footprint: Point[];
+  /** Inner courtyards. */
+  holes?: Point[][];
   storeyHeightM: number;
   entranceSteps: number;
 }
@@ -29,6 +31,8 @@ export interface PlanRoom {
   name: string;
   outline: Point[];
   measured: boolean;
+  /** Floor above (or below) the floor of its storey, in steps. */
+  stepsUp?: number;
   tags: string[];
   notes: string;
 }
@@ -40,6 +44,21 @@ export interface PlanDoor {
   at: Point;
   direction: Point;
   widthM: number;
+}
+export interface PlanStairs {
+  id: string;
+  buildingId: string;
+  level: number;
+  /** Middle of the lowest step. */
+  at: Point;
+  /** Unit vector, the way up. */
+  direction: Point;
+  widthM: number;
+  lengthM: number;
+  form: 'straight' | 'return';
+  turn: 'left' | 'right';
+  rise: 'storey' | 'steps';
+  steps: number | null;
 }
 export interface PlanLabel {
   id: string;
@@ -55,6 +74,8 @@ export interface SchoolPlan {
   buildings: PlanBuilding[];
   rooms: PlanRoom[];
   doors: PlanDoor[];
+  /** Missing in plans drawn before stairs existed. */
+  stairs?: PlanStairs[];
   labels: PlanLabel[];
 }
 
@@ -91,7 +112,7 @@ export function parsePlan(value: unknown): SchoolPlan {
   }
   const buildings = new Set<string>();
   for (const b of plan.buildings) {
-    if (!isText(b.id) || !isValidAreaId(b.id) || !isText(b.name) || !isRing(b.footprint)) bad(`building "${String(b.id)}"`);
+    if (!isText(b.id) || !isValidAreaId(b.id) || !isText(b.name) || !isRing(b.footprint) || !(b.holes ?? []).every(isRing)) bad(`building "${String(b.id)}"`);
     buildings.add(b.id);
   }
   const rooms = new Set<string>();
@@ -106,6 +127,11 @@ export function parsePlan(value: unknown): SchoolPlan {
   for (const d of plan.doors) {
     if (!buildings.has(d.buildingId) || !Number.isInteger(d.level) || !isPoint(d.at) || !isPoint(d.direction) || !isNumber(d.widthM)) {
       bad(`door "${String(d.id)}"`);
+    }
+  }
+  for (const s of plan.stairs ?? []) {
+    if (!buildings.has(s.buildingId) || !Number.isInteger(s.level) || !isPoint(s.at) || !isPoint(s.direction) || !isNumber(s.widthM) || !isNumber(s.lengthM)) {
+      bad(`stairs "${String(s.id)}"`);
     }
   }
   for (const l of plan.labels) {
@@ -197,6 +223,19 @@ export async function importPlanFile(file: Blob): Promise<PlanImportResult> {
 }
 
 /* ---------- drawing ---------- */
+
+/** Corners of a flight: lowest step left and right, far end right and left; then the arrow that points up. */
+export function stairLines(s: PlanStairs): { corners: Point[]; arrow: Point[] } {
+  const [dx, dy] = s.direction;
+  const at = (up: number, right: number): Point => [s.at[0] + dx * up + dy * right, s.at[1] + dy * up - dx * right];
+  const half = s.widthM / 2;
+  const side = (s.turn === 'left' ? half : -half) / 2;
+  const top = s.lengthM - half / 2;
+  return {
+    corners: [at(0, -half), at(0, half), at(s.lengthM, half), at(s.lengthM, -half)],
+    arrow: s.form === 'return' ? [at(0.1, side), at(top, side), at(top, -side), at(0.3, -side)] : [at(0.1, 0), at(s.lengthM - 0.1, 0)],
+  };
+}
 
 /** Maps site metres (x east, y north) to a drawing (y down) in which the longest wall lies level. */
 export function planView(footprint: readonly Point[]): (p: Point) => Point {

@@ -1237,6 +1237,26 @@ label.row {
   font-weight: 400;
 }
 
+.plan-stairs {
+  pointer-events: none;
+}
+
+.plan-stairs polygon {
+  fill: #f3e6cf;
+  fill-opacity: 0.85;
+  stroke: #6b4a1f;
+}
+
+.plan-stairs polyline {
+  fill: none;
+  stroke: #6b4a1f;
+  stroke-width: 1.5;
+}
+
+#plan-up path {
+  fill: #6b4a1f;
+}
+
 .plan-pin {
   pointer-events: none;
 }
